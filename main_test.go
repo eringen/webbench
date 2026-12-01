@@ -23,13 +23,17 @@ func TestWebbenchBackendFeatures(t *testing.T) {
 	cwd, _ := os.Getwd()
 	handler := newHandler(fsPath, cwd)
 
-	// 1. Test /api/rescan generates filesystem.md with host drives + current user drawer
+	// 1. Test /api/rescan writes filesystem.md AND returns rendered wbui desktop icons
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/rescan", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("/api/rescan status = %d", rec.Code)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `class="wb-icon"`) {
+		t.Fatalf("/api/rescan status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	md := rec.Body.String()
+	mdBytes, err := os.ReadFile(fsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := string(mdBytes)
 	if !strings.Contains(md, "## Drive: ") {
 		t.Fatalf("expected system drives in filesystem.md")
 	}
@@ -37,6 +41,23 @@ func TestWebbenchBackendFeatures(t *testing.T) {
 		if !strings.Contains(md, "## Drawer: "+u.Username) {
 			t.Fatalf("expected user drawer %q in filesystem.md", u.Username)
 		}
+	}
+
+	// 1b. Test /api/desktop, /api/open, /api/win rendered via pkg/wbui
+	recDesk := httptest.NewRecorder()
+	handler.ServeHTTP(recDesk, httptest.NewRequest(http.MethodGet, "/api/desktop", nil))
+	if recDesk.Code != http.StatusOK || !strings.Contains(recDesk.Body.String(), "Apps") {
+		t.Fatalf("/api/desktop failed: %d", recDesk.Code)
+	}
+	recAbout := httptest.NewRecorder()
+	handler.ServeHTTP(recAbout, httptest.NewRequest(http.MethodGet, "/api/win?kind=about", nil))
+	if recAbout.Code != http.StatusOK || !strings.Contains(recAbout.Body.String(), "About Webbench") {
+		t.Fatalf("/api/win?kind=about failed: %d", recAbout.Code)
+	}
+	recOpenApps := httptest.NewRecorder()
+	handler.ServeHTTP(recOpenApps, httptest.NewRequest(http.MethodGet, "/api/open?path=Apps", nil))
+	if recOpenApps.Code != http.StatusOK || !strings.Contains(recOpenApps.Body.String(), "GadTools Gallery") {
+		t.Fatalf("/api/open?path=Apps failed: %d %s", recOpenApps.Code, recOpenApps.Body.String())
 	}
 
 	// 2. Test /api/mem returns live memory readout for top Webbench bar

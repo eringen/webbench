@@ -11,115 +11,115 @@
 </head>
 <body class="wb-body">
 
-  <!-- Amiga Webbench 3.1 Top Screen Title & Pull-Down Menu Bar -->
+  <!-- Webbench 3.1 Top Screen Title & Pull-Down Menu Bar -->
   <header class="wb-topbar" role="banner">
     <nav class="wb-menubar" receiver="menubar" aria-label="Webbench Menus">
 
       <div class="wb-menu" data-menu="webbench">
-        <button type="button" class="wb-menu-trigger" sender="menubar menu: webbench">Webbench</button>
+        <button type="button" class="wb-menu-trigger" sender="menubar wb-menu: webbench">Webbench</button>
         <div class="wb-dropdown" role="menu">
-          <button type="button" role="menuitem" sender="desktop toggle: backdrop; menubar menu: none">
+          <button type="button" role="menuitem" sender="desktop wb-toggle: backdrop; menubar wb-menu: none">
             <span>Backdrop</span><kbd>A B</kbd>
           </button>
-          <button type="button" role="menuitem" sender="windows shell: open | windows apply: append; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows get: /api/win?kind=shell apply: append; menubar wb-menu: none">
             <span>Execute Command...</span><kbd>A E</kbd>
           </button>
-          <button type="button" role="menuitem" sender="desktop get: ./filesystem.md | desktop mount: root | desktop apply: inner; windows refresh: all; status text: Redrawn from filesystem.md; menubar menu: none">
+          <button type="button" role="menuitem" sender="desktop get: /api/desktop apply: inner; windows refresh: all; status text: Redrawn from filesystem.md; menubar wb-menu: none">
             <span>Redraw All</span>
           </button>
-          <button type="button" role="menuitem" sender="desktop get: /api/rescan | desktop mount: root | desktop apply: inner; windows refresh: all; membar get: /api/mem apply: text; status text: Rescanned host drives and user drawer; menubar menu: none">
+          <button type="button" role="menuitem" sender="desktop get: /api/rescan apply: inner; windows refresh: all; membar get: /api/mem apply: text; status text: Rescanned host drives and user drawer; menubar wb-menu: none">
             <span>Update All</span>
           </button>
-          <button type="button" role="menuitem" sender="windows last-msg: show | windows apply: append; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows last-msg: show; menubar wb-menu: none">
             <span>Last Message</span>
           </button>
           <hr class="wb-menu-sep">
-          <button type="button" role="menuitem" sender="windows about: wb | windows apply: append; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows get: /api/win?kind=about apply: append; menubar wb-menu: none">
             <span>About...</span><kbd>A ?</kbd>
           </button>
           <hr class="wb-menu-sep">
-          <button type="button" role="menuitem" sender="desktop confirm: Reset Webbench 3.1 session and reload filesystem.md? | desktop get: /api/rescan | desktop mount: root | desktop apply: inner; windows clear: all; status text: Webbench 3.1 session reset; menubar menu: none">
+          <button type="button" role="menuitem" sender="desktop confirm: Reset Webbench 3.1 session and rescan filesystem.md? | desktop get: /api/rescan apply: inner; windows wb-clear: all; status text: Webbench 3.1 session reset; menubar wb-menu: none">
             <span>Quit...</span><kbd>A Q</kbd>
           </button>
         </div>
       </div>
 
       <div class="wb-menu" data-menu="window">
-        <button type="button" class="wb-menu-trigger" sender="menubar menu: window">Window</button>
+        <button type="button" class="wb-menu-trigger" sender="menubar wb-menu: window">Window</button>
         <div class="wb-dropdown" role="menu">
-          <button type="button" role="menuitem" sender="windows fs-mkdir: active; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows fs-mkdir: active; menubar wb-menu: none">
             <span>New Drawer...</span><kbd>A N</kbd>
           </button>
-          <button type="button" role="menuitem" sender="windows fs-touch: active; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows fs-touch: active; menubar wb-menu: none">
             <span>New File...</span>
           </button>
-          <button type="button" role="menuitem" sender="windows open-parent: active | windows apply: append; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows open-parent: active; menubar wb-menu: none">
             <span>Open Parent</span>
           </button>
-          <button type="button" role="menuitem" sender="windows close-active: now; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows wb-close-active: now; menubar wb-menu: none">
             <span>Close</span><kbd>A K</kbd>
           </button>
-          <button type="button" role="menuitem" sender="windows refresh: active; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows refresh: active; menubar wb-menu: none">
             <span>Update</span>
           </button>
-          <button type="button" role="menuitem" sender="windows cleanup: active; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows wb-cleanup: active; menubar wb-menu: none">
             <span>Clean Up</span><kbd>A .</kbd>
           </button>
           <hr class="wb-menu-sep">
-          <button type="button" role="menuitem" sender="windows view: icon; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows view: icon; menubar wb-menu: none">
             <span>View By Icon</span>
           </button>
-          <button type="button" role="menuitem" sender="windows view: name; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows view: name; menubar wb-menu: none">
             <span>View By Name</span>
           </button>
-          <button type="button" role="menuitem" sender="windows view: size; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows view: size; menubar wb-menu: none">
             <span>View By Size</span>
           </button>
         </div>
       </div>
 
       <div class="wb-menu" data-menu="icons">
-        <button type="button" class="wb-menu-trigger" sender="menubar menu: icons">Icons</button>
+        <button type="button" class="wb-menu-trigger" sender="menubar wb-menu: icons">Icons</button>
         <div class="wb-dropdown" role="menu">
-          <button type="button" role="menuitem" sender="windows open-selected: active | windows apply: append; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows open-selected: active; menubar wb-menu: none">
             <span>Open</span><kbd>A O</kbd>
           </button>
-          <button type="button" role="menuitem" sender="windows fs-copy: selected; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows fs-copy: selected; menubar wb-menu: none">
             <span>Copy</span><kbd>A C</kbd>
           </button>
-          <button type="button" role="menuitem" sender="windows fs-rename: selected; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows fs-rename: selected; menubar wb-menu: none">
             <span>Rename...</span><kbd>A R</kbd>
           </button>
-          <button type="button" role="menuitem" sender="windows info-selected: active | windows apply: append; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows info-selected: active; menubar wb-menu: none">
             <span>Information...</span><kbd>A I</kbd>
           </button>
           <hr class="wb-menu-sep">
-          <button type="button" role="menuitem" sender="desktop select: none; menubar menu: none">
+          <button type="button" role="menuitem" sender="desktop select: none; menubar wb-menu: none">
             <span>Unselect</span>
           </button>
-          <button type="button" role="menuitem" sender="desktop confirm: Delete selected item from disk? | windows fs-delete: selected; menubar menu: none">
+          <button type="button" role="menuitem" sender="desktop confirm: Delete selected item from disk? | windows fs-delete: selected; menubar wb-menu: none">
             <span>Delete...</span>
           </button>
         </div>
       </div>
 
       <div class="wb-menu" data-menu="tools">
-        <button type="button" class="wb-menu-trigger" sender="menubar menu: tools">Tools</button>
+        <button type="button" class="wb-menu-trigger" sender="menubar wb-menu: tools">Tools</button>
         <div class="wb-dropdown" role="menu">
-          <button type="button" role="menuitem" sender="windows shell: open | windows apply: append; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows get: /api/win?kind=shell apply: append; menubar wb-menu: none">
             <span>Shell (CLI)</span>
           </button>
-          <button type="button" role="menuitem" sender="windows app: sysmon | windows apply: append; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows get: /api/win?kind=app&amp;id=sysmon apply: append; menubar wb-menu: none">
             <span>SysMonitor</span>
           </button>
-          <button type="button" role="menuitem" sender="windows app: gadtools | windows apply: append; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows get: /api/win?kind=app&amp;id=gadtools apply: append; menubar wb-menu: none">
             <span>GadTools Gallery</span>
           </button>
-          <button type="button" role="menuitem" sender="windows clock: open | windows apply: append; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows get: /api/win?kind=clock apply: append; menubar wb-menu: none">
             <span>Clock</span>
           </button>
           <hr class="wb-menu-sep">
-          <button type="button" role="menuitem" sender="windows get: ./filesystem.md | windows raw-win: filesystem.md | windows apply: append; menubar menu: none">
+          <button type="button" role="menuitem" sender="windows get: /api/win?kind=rawfs apply: append; menubar wb-menu: none">
             <span>Inspect filesystem.md</span>
           </button>
         </div>
@@ -132,68 +132,17 @@
     <span hidden receiver="status" accepts="text">Webbench 3.1 ready.</span>
 
     <!-- Authentic Amiga 3.1 Screen Depth Gadget -->
-    <button type="button" class="wb-screen-depth" title="Cycle Windows (Depth)" aria-label="Cycle Windows" sender="windows cycle: depth">
+    <button type="button" class="wb-screen-depth" title="Cycle Windows (Depth)" aria-label="Cycle Windows" sender="windows wb-cycle-win: depth">
       <span class="wb-glyph-depth" aria-hidden="true"></span>
     </button>
   </header>
 
   <!-- Webbench 3.1 Screen Surface -->
   <div class="wb-screen">
-    <div class="wb-backdrop" sender="desktop select: none; menubar menu: none"></div>
+    <div class="wb-backdrop" sender="desktop select: none; menubar wb-menu: none"></div>
     <main class="wb-desktop" receiver="desktop" aria-label="Webbench Desktop"></main>
     <section class="wb-windows" receiver="windows" aria-label="Webbench Windows"></section>
   </div>
-
-  <!-- Declarative AmigaOS 3.1 Window & Requester Templates -->
-  <template id="tpl-window">
-    <article class="wb-window active" id="__ID__" data-key="__KEY__" data-path="__PATH__" data-realpath="__REALPATH__" data-dirurl="__DIRURL__" data-fileurl="__FILEURL__" data-view="__VIEW__" style="__STYLE__">
-      <header class="wb-win-titlebar">
-        <button type="button" class="wb-gadget" title="Close" aria-label="Close" sender="windows close: __ID__"><span class="wb-glyph-close"></span></button>
-        <div class="wb-win-drag" data-drag="__ID__"><span class="wb-win-title">__TITLE__</span><span class="wb-win-stripes" aria-hidden="true"></span></div>
-        <button type="button" class="wb-gadget" title="Zoom" aria-label="Zoom" sender="windows zoom: __ID__"><span class="wb-glyph-zoom"></span></button>
-        <button type="button" class="wb-gadget" title="Depth (Front/Back)" aria-label="Depth" sender="windows depth: __ID__"><span class="wb-glyph-depth"></span></button>
-      </header>
-      <div class="wb-win-frame">
-        <div class="wb-win-leftborder"></div>
-        <div class="wb-win-main">__SUBBAR__<div class="wb-win-body __BODYCLASS__" receiver="body-__ID__">__BODY__</div></div>
-        <div class="wb-win-rightrail" aria-hidden="true"><div class="wb-scroll-track"><div class="wb-scroll-knob"></div></div><div class="wb-scroll-arrow">&#9650;</div><div class="wb-scroll-arrow">&#9660;</div></div>
-      </div>
-      <footer class="wb-win-bottombar">
-        <div class="wb-hscroll-track" aria-hidden="true"><div class="wb-hscroll-knob"></div></div>
-        <div class="wb-resize-handle" data-resize="__ID__" title="Resize"></div>
-      </footer>
-    </article>
-  </template>
-
-  <template id="tpl-about">
-    <div class="wb-requester">
-      <div class="wb-req-panel">
-        <div class="wb-req-header">Kickstart __KS__ / Webbench __WB__</div><br>
-        Copyright (c) 1985-1993 Commodore-Amiga, Inc.<br>
-        All Rights Reserved.<br><br>
-        Webbench 3.1 - Driven by talkdom.org, amigafonts &amp; filesystem.md.
-      </div>
-      <div class="wb-req-actions"><button type="button" class="wb-btn" sender="windows close: __ID__">OK</button></div>
-    </div>
-  </template>
-
-  <template id="tpl-clock">
-    <div class="wb-clock-wrap" data-clock-root>
-      <svg class="wb-clock-face" viewBox="0 0 100 100" shape-rendering="crispEdges">
-        <rect x="4" y="4" width="92" height="92" fill="#fff" stroke="#000" stroke-width="2"/>
-        <rect x="8" y="8" width="84" height="84" fill="#aaa" stroke="#000" stroke-width="1"/>
-        <line x1="50" y1="10" x2="50" y2="16" stroke="#000" stroke-width="2"/>
-        <line x1="50" y1="84" x2="50" y2="90" stroke="#000" stroke-width="2"/>
-        <line x1="10" y1="50" x2="16" y2="50" stroke="#000" stroke-width="2"/>
-        <line x1="84" y1="50" x2="90" y2="50" stroke="#000" stroke-width="2"/>
-        <line class="clk-h" x1="50" y1="50" x2="50" y2="28" stroke="#000" stroke-width="3"/>
-        <line class="clk-m" x1="50" y1="50" x2="50" y2="18" stroke="#000" stroke-width="2"/>
-        <line class="clk-s" x1="50" y1="50" x2="50" y2="16" stroke="#68b" stroke-width="1"/>
-        <rect x="48" y="48" width="4" height="4" fill="#000"/>
-      </svg>
-      <div class="wb-clock-digital" data-clock-digital>00:00:00</div>
-    </div>
-  </template>
 
   <!-- Authentic 4-Color 2-State Amiga Webbench 3.1 Pixel-Art SVG Icon Sprites -->
   <svg hidden aria-hidden="true">

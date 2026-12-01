@@ -35,7 +35,7 @@ type Drive struct {
 	Comment   string
 }
 
-const refreshTrigger = "desktop get: ./filesystem.md | desktop mount: root | desktop apply: inner; windows refresh: all"
+const refreshTrigger = "desktop get: /api/desktop apply: inner; windows refresh: all"
 
 var (
 	dfLineRe   = regexp.MustCompile(`^(.+?)\s+(\d+)\s+(\d+)\s+(\d+)\s+\d+%\s+(/.*)$`)
@@ -76,6 +76,7 @@ func main() {
 func newHandler(fsFile, staticDir string) http.Handler {
 	mux := http.NewServeMux()
 	appRegistry.Mount(mux, "/api/apps")
+	mountUIEndpoints(mux, fsFile)
 
 	// Live top-bar memory readout (polled by talkDOM poll: 3s) + external filesystem change detector
 	mux.HandleFunc("/api/mem", func(w http.ResponseWriter, r *http.Request) {
@@ -88,14 +89,21 @@ func newHandler(fsFile, staticDir string) http.Handler {
 		_, _ = w.Write([]byte(readMemoryBarLine()))
 	})
 
-	// Rescan host drives + current user drawer, write filesystem.md, and return it to talkDOM
+	// Rescan host drives + current user drawer, write filesystem.md, and return rendered desktop icons
 	mux.HandleFunc("/api/rescan", func(w http.ResponseWriter, r *http.Request) {
 		if err := syncFilesystemMD(fsFile); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		markFingerprintCurrent()
-		serveNoCacheFile(w, r, fsFile, "text/markdown; charset=utf-8")
+		tree := loadFilesystemTree(fsFile)
+		var out strings.Builder
+		for _, root := range tree.Roots {
+			out.WriteString(renderNodeIcon(root).Render())
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write([]byte(out.String()))
 	})
 
 	// Stream deeper directory entries on demand as a structured filesystem.md fragment
