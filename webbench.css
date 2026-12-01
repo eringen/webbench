@@ -1,0 +1,976 @@
+/* ==========================================================================
+   Webbench 3.1 — Authentic Amiga Webbench 3.1 (Intuition V40) Stylesheet
+   Fonts: rewtnull/amigafonts (Topaz_a1200 & TopazPlus_a1200 @ native 16px)
+   4-Color Standard Palette: #AAAAAA (Gray), #000000 (Black),
+                             #FFFFFF (White), #6688BB (Amiga Blue)
+   ========================================================================== */
+
+@font-face {
+  font-family: 'TopazPlus A1200';
+  src:
+    local('TopazPlus a600a1200a4000'),
+    local('TopazPlus_a1200'),
+    url('./fonts/TopazPlus_a1200_v1.0.ttf') format('truetype'),
+    url('https://cdn.jsdelivr.net/gh/rewtnull/amigafonts@master/ttf/TopazPlus_a1200_v1.0.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Topaz A1200';
+  src:
+    local('Topaz a600a1200a4000'),
+    local('Topaz_a1200'),
+    url('./fonts/Topaz_a1200_v1.0.ttf') format('truetype'),
+    url('https://cdn.jsdelivr.net/gh/rewtnull/amigafonts@master/ttf/Topaz_a1200_v1.0.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --wb-gray: #aaaaaa;
+  --wb-black: #000000;
+  --wb-white: #ffffff;
+  --wb-blue: #6688bb;
+  --wb-font: 'TopazPlus A1200', 'Topaz A1200', monospace;
+}
+
+* {
+  box-sizing: border-box;
+  border-radius: 0 !important;
+  font-synthesis: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--wb-gray);
+  color: var(--wb-black);
+  font-family: var(--wb-font);
+  font-size: 16px;
+  line-height: 16px;
+  font-weight: 400;
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: grayscale;
+  font-smooth: never;
+  text-rendering: optimizeSpeed;
+  user-select: none;
+}
+
+button,
+input,
+textarea,
+pre,
+code,
+kbd,
+th,
+strong {
+  font-family: var(--wb-font);
+  font-size: 16px;
+  line-height: 16px;
+  font-weight: 400;
+  color: inherit;
+}
+
+/* ==========================================================================
+   Top Screen Title & Menu Bar (AmigaOS 3.1)
+   ========================================================================== */
+
+.wb-topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 24px;
+  background: var(--wb-white);
+  color: var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+  display: flex;
+  align-items: stretch;
+  z-index: 9000;
+}
+
+.wb-menubar {
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+}
+
+.wb-menu {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+
+.wb-menu-trigger {
+  background: var(--wb-white);
+  color: var(--wb-black);
+  border: 0;
+  padding: 0 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+}
+
+.wb-menu-trigger:hover,
+.wb-menu.open .wb-menu-trigger {
+  background: var(--wb-black);
+  color: var(--wb-white);
+}
+
+.wb-dropdown {
+  display: none;
+  position: absolute;
+  top: 23px;
+  left: 0;
+  min-width: 248px;
+  background: var(--wb-white);
+  color: var(--wb-black);
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 2px solid var(--wb-black);
+  border-bottom: 2px solid var(--wb-black);
+  padding: 2px 0;
+  z-index: 9500;
+}
+
+.wb-menu.open .wb-dropdown {
+  display: block;
+}
+
+.wb-dropdown button {
+  width: 100%;
+  background: transparent;
+  color: var(--wb-black);
+  border: 0;
+  padding: 3px 10px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  white-space: nowrap;
+}
+
+.wb-dropdown button:hover {
+  background: var(--wb-black);
+  color: var(--wb-white);
+}
+
+.wb-dropdown kbd {
+  padding: 0 4px;
+  border: 1px solid currentColor;
+}
+
+.wb-menu-sep {
+  border: 0;
+  border-top: 1px solid var(--wb-black);
+  margin: 2px 3px;
+}
+
+.wb-screen-title {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-left: 1px solid var(--wb-gray);
+}
+
+.wb-screen-depth {
+  width: 26px;
+  height: 23px;
+  background: var(--wb-white);
+  border: 0;
+  border-left: 1px solid var(--wb-black);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.wb-screen-depth:active {
+  background: var(--wb-blue);
+}
+
+/* ==========================================================================
+   Webbench Screen & Desktop Icon Surface
+   ========================================================================== */
+
+.wb-screen {
+  position: fixed;
+  top: 24px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--wb-gray);
+  overflow: hidden;
+}
+
+.wb-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.wb-desktop.backdrop {
+  box-shadow: inset 0 0 0 2px var(--wb-black), inset 0 0 0 3px var(--wb-white);
+}
+
+.wb-desktop {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 14px 18px;
+}
+
+.wb-desktop .wb-icon {
+  pointer-events: auto;
+}
+
+.wb-windows {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   2-State Pixel-Art Amiga Webbench Icons
+   ========================================================================== */
+
+.wb-icon {
+  width: 116px;
+  background: transparent;
+  color: var(--wb-black);
+  border: 0;
+  padding: 4px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  text-align: center;
+}
+
+.wb-icon:focus {
+  outline: none;
+}
+
+.wb-icon-art {
+  width: 56px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  image-rendering: pixelated;
+}
+
+.wb-icon-art svg {
+  width: 56px;
+  height: 38px;
+  display: block;
+  shape-rendering: crispEdges;
+}
+
+.wb-icon-art .svg-selected {
+  display: none;
+}
+
+.wb-icon.selected .wb-icon-art .svg-normal {
+  display: none;
+}
+
+.wb-icon.selected .wb-icon-art .svg-selected {
+  display: block;
+}
+
+.wb-icon-label {
+  display: inline-block;
+  max-width: 114px;
+  padding: 1px 4px;
+  color: var(--wb-black);
+  background: transparent;
+  word-break: break-word;
+}
+
+.wb-icon.selected .wb-icon-label {
+  background: var(--wb-blue);
+  color: var(--wb-white);
+}
+
+/* ==========================================================================
+   Amiga Intuition V40 Floating Windows
+   ========================================================================== */
+
+.wb-window {
+  position: absolute;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 280px;
+  min-height: 160px;
+  background: var(--wb-gray);
+  color: var(--wb-black);
+  border-top: 2px solid var(--wb-white);
+  border-left: 2px solid var(--wb-white);
+  border-right: 2px solid var(--wb-black);
+  border-bottom: 2px solid var(--wb-black);
+  outline: 1px solid var(--wb-black);
+}
+
+.wb-window.zoomed {
+  left: 6px !important;
+  top: 6px !important;
+  width: calc(100% - 12px) !important;
+  height: calc(100% - 12px) !important;
+}
+
+.wb-win-titlebar {
+  height: 22px;
+  display: flex;
+  align-items: stretch;
+  background: var(--wb-gray);
+  border-bottom: 1px solid var(--wb-black);
+  cursor: move;
+  flex-shrink: 0;
+}
+
+.wb-window.active .wb-win-titlebar {
+  background: var(--wb-blue);
+}
+
+.wb-gadget {
+  width: 24px;
+  height: 21px;
+  padding: 0;
+  background: var(--wb-gray);
+  border: 0;
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.wb-window.active .wb-gadget {
+  background: var(--wb-blue);
+}
+
+.wb-gadget:active {
+  border-top-color: var(--wb-black);
+  border-left-color: var(--wb-black);
+  border-right-color: var(--wb-white);
+  border-bottom-color: var(--wb-white);
+  background: var(--wb-black);
+}
+
+.wb-glyph-close {
+  width: 8px;
+  height: 8px;
+  background: var(--wb-white);
+  border: 1px solid var(--wb-black);
+  box-shadow: inset 1px 1px 0 var(--wb-black);
+}
+
+.wb-glyph-zoom {
+  width: 12px;
+  height: 10px;
+  border: 1px solid var(--wb-black);
+  background: var(--wb-white);
+  position: relative;
+}
+
+.wb-glyph-zoom::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 6px;
+  height: 5px;
+  background: var(--wb-blue);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+}
+
+.wb-glyph-depth {
+  width: 13px;
+  height: 11px;
+  position: relative;
+}
+
+.wb-glyph-depth::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 8px;
+  height: 7px;
+  background: var(--wb-white);
+  border: 1px solid var(--wb-black);
+}
+
+.wb-glyph-depth::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 8px;
+  height: 7px;
+  background: var(--wb-black);
+  border: 1px solid var(--wb-white);
+}
+
+.wb-win-drag {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  overflow: hidden;
+}
+
+.wb-win-title {
+  color: var(--wb-black);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-win-stripes {
+  flex: 1;
+  height: 6px;
+  min-width: 10px;
+  border-top: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-black);
+  opacity: 0.7;
+}
+
+/* ==========================================================================
+   Window Interior Frame (Left Border + Content + Right Amiga Scrollbar)
+   ========================================================================== */
+
+.wb-win-frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  background: var(--wb-gray);
+}
+
+.wb-win-leftborder {
+  width: 4px;
+  background: var(--wb-gray);
+  border-right: 1px solid var(--wb-black);
+  flex-shrink: 0;
+}
+
+.wb-window.active .wb-win-leftborder {
+  background: var(--wb-blue);
+}
+
+.wb-win-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--wb-gray);
+}
+
+.wb-win-subbar {
+  height: 24px;
+  padding: 0 6px;
+  background: var(--wb-gray);
+  border-bottom: 1px solid var(--wb-black);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.wb-subbar-info {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.wb-subbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.wb-mini-btn {
+  background: var(--wb-gray);
+  color: var(--wb-black);
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+  padding: 0 6px;
+  height: 18px;
+  cursor: pointer;
+}
+
+.wb-mini-btn:active,
+.wb-mini-btn.active {
+  background: var(--wb-blue);
+  color: var(--wb-white);
+  border-top-color: var(--wb-black);
+  border-left-color: var(--wb-black);
+  border-right-color: var(--wb-white);
+  border-bottom-color: var(--wb-white);
+}
+
+.wb-win-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px;
+  background: var(--wb-gray);
+  user-select: text;
+}
+
+.wb-icon-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 12px 10px;
+  user-select: none;
+}
+
+.wb-empty-drawer {
+  padding: 16px 8px;
+}
+
+.wb-list-table {
+  width: 100%;
+  border-collapse: collapse;
+  user-select: none;
+}
+
+.wb-list-table th {
+  text-align: left;
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--wb-black);
+  white-space: nowrap;
+}
+
+.wb-list-row {
+  cursor: pointer;
+}
+
+.wb-list-row td {
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.wb-list-row.selected {
+  background: var(--wb-blue);
+  color: var(--wb-white);
+}
+
+.wb-list-row:hover:not(.selected) {
+  background: var(--wb-white);
+}
+
+.wb-win-rightrail {
+  width: 16px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--wb-black);
+  background: var(--wb-gray);
+}
+
+.wb-window.active .wb-win-rightrail {
+  background: var(--wb-blue);
+}
+
+.wb-scroll-track {
+  flex: 1;
+  margin: 2px;
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+  background-color: var(--wb-gray);
+  background-image:
+    linear-gradient(45deg, var(--wb-white) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--wb-white) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--wb-white) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--wb-white) 75%);
+  background-size: 2px 2px;
+  background-position: 0 0, 0 1px, 1px -1px, -1px 0;
+  position: relative;
+}
+
+.wb-scroll-knob {
+  position: absolute;
+  top: 2px;
+  left: 1px;
+  right: 1px;
+  height: 36%;
+  background: var(--wb-gray);
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+}
+
+.wb-window.active .wb-scroll-knob {
+  background: var(--wb-blue);
+}
+
+.wb-scroll-arrow {
+  height: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  line-height: 1;
+  border-top: 1px solid var(--wb-white);
+  background: var(--wb-gray);
+}
+
+.wb-window.active .wb-scroll-arrow {
+  background: var(--wb-blue);
+}
+
+.wb-win-bottombar {
+  height: 15px;
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid var(--wb-black);
+  background: var(--wb-gray);
+  flex-shrink: 0;
+}
+
+.wb-window.active .wb-win-bottombar {
+  background: var(--wb-blue);
+}
+
+.wb-hscroll-track {
+  flex: 1;
+  margin: 2px 3px;
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+  background-color: var(--wb-gray);
+  background-image:
+    linear-gradient(45deg, var(--wb-white) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--wb-white) 25%, transparent 25%);
+  background-size: 2px 2px;
+  position: relative;
+}
+
+.wb-hscroll-knob {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  left: 2px;
+  width: 42%;
+  background: var(--wb-gray);
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+}
+
+.wb-window.active .wb-hscroll-knob {
+  background: var(--wb-blue);
+}
+
+.wb-resize-handle {
+  width: 16px;
+  height: 14px;
+  border-left: 1px solid var(--wb-black);
+  background: var(--wb-gray);
+  cursor: nwse-resize;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.wb-window.active .wb-resize-handle {
+  background: var(--wb-blue);
+}
+
+.wb-resize-handle::after {
+  content: '';
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 7px;
+  height: 7px;
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  background: var(--wb-white);
+}
+
+/* ==========================================================================
+   MultiView File Viewer / Requesters / AmigaShell / Clock
+   ========================================================================== */
+
+.wb-doc-view {
+  margin: 0;
+  padding: 10px;
+  background: var(--wb-white);
+  color: var(--wb-black);
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-height: 100%;
+  user-select: text;
+}
+
+.wb-doc-edit {
+  width: 100%;
+  height: 100%;
+  min-height: 220px;
+  padding: 10px;
+  background: var(--wb-white);
+  color: var(--wb-black);
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+  outline: none;
+  resize: none;
+  user-select: text;
+}
+
+.wb-sh-cmd {
+  color: var(--wb-blue);
+}
+
+.wb-btn {
+  background: var(--wb-gray);
+  color: var(--wb-black);
+  padding: 3px 16px;
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+  outline: 1px solid var(--wb-black);
+  cursor: pointer;
+}
+
+.wb-btn:active {
+  background: var(--wb-blue);
+  color: var(--wb-white);
+  border-top-color: var(--wb-black);
+  border-left-color: var(--wb-black);
+  border-right-color: var(--wb-white);
+  border-bottom-color: var(--wb-white);
+}
+
+.wb-requester {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wb-req-panel {
+  background: var(--wb-gray);
+  padding: 10px;
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+}
+
+.wb-req-header {
+  display: inline-block;
+  background: var(--wb-blue);
+  color: var(--wb-white);
+  padding: 1px 6px;
+  margin-bottom: 6px;
+}
+
+.wb-req-actions {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  padding-top: 4px;
+}
+
+.wb-info-top {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.wb-info-iconbox {
+  width: 72px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--wb-gray);
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+  flex-shrink: 0;
+}
+
+.wb-info-meta {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+}
+
+.wb-info-meta dd {
+  margin: 0;
+}
+
+.wb-flags-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px 12px;
+  margin-top: 6px;
+}
+
+.wb-flag-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wb-check {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--wb-gray);
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+}
+
+.wb-check.on {
+  background: var(--wb-white);
+  color: var(--wb-black);
+}
+
+.wb-tooltypes {
+  margin: 4px 0 0;
+  padding: 6px;
+  background: var(--wb-white);
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+  white-space: pre-wrap;
+}
+
+.wb-shell-body {
+  padding: 6px 8px;
+  background: var(--wb-gray);
+  color: var(--wb-black);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.wb-shell-log {
+  flex: 1;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin-bottom: 4px;
+  user-select: text;
+}
+
+.wb-shell-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-top: 1px solid var(--wb-white);
+  padding-top: 4px;
+}
+
+.wb-shell-prompt {
+  white-space: nowrap;
+}
+
+.wb-shell-input {
+  flex: 1;
+  background: var(--wb-gray);
+  color: var(--wb-black);
+  border: 0;
+  outline: none;
+  padding: 0;
+  caret-color: var(--wb-blue);
+}
+
+.wb-clock-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  padding: 6px;
+}
+
+.wb-clock-face {
+  width: 132px;
+  height: 132px;
+}
+
+.wb-clock-digital {
+  padding: 3px 10px;
+  background: var(--wb-white);
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+}
+
+.wb-win-body::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.wb-win-body::-webkit-scrollbar-track {
+  background: var(--wb-gray);
+}
+
+.wb-win-body::-webkit-scrollbar-thumb {
+  background: var(--wb-blue);
+  border: 1px solid var(--wb-black);
+}
