@@ -1,0 +1,157 @@
+/* Webbench UI Library — Intuition Window Manager & GadTools Widget Layer for talkDOM */
+(() => {
+  'use strict';
+
+  const M = window.talkDOM?.methods;
+  if (!M) return;
+
+  let zTop = 20, cascade = 0, drag = null;
+  const $ = (q, r = document) => r.querySelector(q);
+  const $$ = (q, r = document) => [...r.querySelectorAll(q)];
+
+  function focusWin(win) {
+    if (!win) return;
+    $$('.wb-window.active').forEach((w) => w.classList.remove('active'));
+    win.classList.add('active');
+    win.style.zIndex = String(++zTop);
+  }
+
+  Object.assign(M, {
+    /* ---------- Intuition Window & Menu Primitives ---------- */
+    'wb-menu:': (el, name) => $$('.wb-menu', el).forEach((m) =>
+      m.classList.toggle('open', name !== 'none' && m.dataset.menu === name && !m.classList.contains('open'))),
+    'wb-toggle:': (el, cls) => el.classList.toggle(cls),
+    'wb-close:': (_el, id) => $(`#${id}`)?.remove(),
+    'wb-close-active:': () => $('.wb-window.active')?.remove(),
+    'wb-clear:': (el) => { el.innerHTML = ''; },
+    'wb-zoom:': (_el, id) => { const w = $(`#${id}`); if (w) { w.classList.toggle('zoomed'); focusWin(w); } },
+    'wb-depth:': (el, id) => {
+      const w = $(`#${id}`), ws = $$('.wb-window', el);
+      if (!w || ws.length < 2) return;
+      const top = ws.reduce((a, b) => (+a.style.zIndex > +b.style.zIndex ? a : b));
+      if (w === top) {
+        w.style.zIndex = String(Math.max(1, Math.min(...ws.map((x) => +x.style.zIndex || 10)) - 1));
+        focusWin(ws.filter((x) => x !== w).reduce((a, b) => (+a.style.zIndex > +b.style.zIndex ? a : b)));
+      } else focusWin(w);
+    },
+    'wb-cycle-win:': (el) => {
+      const ws = $$('.wb-window', el);
+      if (ws.length > 1) focusWin(ws.reduce((a, b) => (+a.style.zIndex < +b.style.zIndex ? a : b)));
+    },
+    'wb-cleanup:': () => $$('.wb-window').forEach((w, i) => {
+      w.classList.remove('zoomed');
+      w.style.left = `${120 + (i % 6) * 28}px`;
+      w.style.top = `${24 + (i % 6) * 28}px`;
+    }),
+
+    /* ---------- GadTools 3.1 Widget Primitives ---------- */
+    'ui-cycle:': (el) => {
+      const opts = (el.dataset.options || '').split('|').filter(Boolean);
+      if (!opts.length) return '';
+      const next = ((parseInt(el.dataset.index || '0', 10) || 0) + 1) % opts.length;
+      el.dataset.index = String(next);
+      const val = opts[next];
+      const lbl = $('.wb-cycle-label', el), inp = $('input[type="hidden"]', el);
+      if (lbl) lbl.textContent = val;
+      if (inp) inp.value = val;
+      return val;
+    },
+    'ui-check:': (el) => {
+      const on = el.classList.toggle('checked');
+      const box = $('.wb-checkbox-box', el), inp = $('input[type="hidden"]', el);
+      if (box) box.textContent = on ? 'x' : '';
+      if (inp) inp.value = on ? 'true' : 'false';
+      return on ? 'true' : 'false';
+    },
+    'ui-mx:': (el, val) => {
+      $$('.wb-mx-item', el).forEach((b) => b.classList.toggle('selected', b.dataset.value === val));
+      const inp = $('input[type="hidden"]', el);
+      if (inp) inp.value = val;
+      return val;
+    },
+    'ui-tab:': (el, key) => {
+      $$(':scope > .wb-tab-bar > .wb-tab-btn', el).forEach((b) => b.classList.toggle('active', b.dataset.tab === key));
+      $$(':scope > .wb-tab-panel', el).forEach((p) => p.classList.toggle('active', p.dataset.panel === key));
+      return key;
+    },
+    'ui-submit:to:': async (el, formId, endpoint) => {
+      const form = $(`#${formId}`);
+      if (!form) return '';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body: new URLSearchParams(new FormData(form)).toString()
+      });
+      const text = await res.text();
+      if (el) el.innerHTML = text;
+      const trig = res.headers.get('X-TalkDOM-Trigger');
+      if (trig) talkDOM.send(trig);
+      return text;
+    }
+  });
+
+  /* ---------- Intuition Event Delegation (Double-Click, Drag/Resize, Window Dedupe, Clock) ---------- */
+  document.addEventListener('dblclick', (e) => {
+    const el = e.target.closest('[dblsender]');
+    if (el) talkDOM.send(el.getAttribute('dblsender'));
+  });
+
+  document.addEventListener('input', (e) => {
+    if (e.target.matches('.wb-slider[data-readout]')) {
+      const out = $(`#${e.target.dataset.readout}`);
+      if (out) out.textContent = e.target.value;
+    }
+  });
+
+  document.addEventListener('mousedown', (e) => {
+    if (!e.target.closest('.wb-menubar') && $('.wb-menu.open')) talkDOM.send('menubar wb-menu: none');
+    const win = e.target.closest('.wb-window');
+    if (win) focusWin(win);
+    const h = e.target.closest('[data-drag], [data-resize]');
+    const el = h && $(`#${h.dataset.drag || h.dataset.resize}`);
+    if (el && !el.classList.contains('zoomed')) {
+      drag = { el, move: Boolean(h.dataset.drag), x: e.clientX, y: e.clientY, l: el.offsetLeft, t: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
+    }
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (!drag) return;
+    if (drag.move) { drag.el.style.left = `${Math.max(0, drag.l + e.clientX - drag.x)}px`; drag.el.style.top = `${Math.max(0, drag.t + e.clientY - drag.y)}px`; }
+    else { drag.el.style.width = `${Math.max(280, drag.w + e.clientX - drag.x)}px`; drag.el.style.height = `${Math.max(160, drag.h + e.clientY - drag.y)}px`; }
+  });
+  document.addEventListener('mouseup', () => { drag = null; });
+
+  const tickClocks = () => {
+    const now = new Date(), s = now.getSeconds(), m = now.getMinutes(), h = now.getHours();
+    $$('[data-clock-root]').forEach((el) => {
+      $('.clk-s', el)?.setAttribute('transform', `rotate(${s * 6} 50 50)`);
+      $('.clk-m', el)?.setAttribute('transform', `rotate(${m * 6 + s * 0.1} 50 50)`);
+      $('.clk-h', el)?.setAttribute('transform', `rotate(${(h % 12) * 30 + m * 0.5} 50 50)`);
+      const d = $('[data-clock-digital]', el); if (d) d.textContent = now.toTimeString().slice(0, 8);
+    });
+  };
+  setInterval(tickClocks, 1000);
+
+  /* Position newly appended Intuition windows & deduplicate by data-key */
+  document.addEventListener('talkdom:done', () => {
+    const seen = new Map();
+    for (const w of $$('.wb-window')) {
+      const k = w.dataset.key;
+      if (k && seen.has(k)) {
+        const orig = seen.get(k);
+        w.remove();
+        focusWin(orig);
+        continue;
+      }
+      if (k) seen.set(k, w);
+      if (!w.dataset.placed) {
+        const off = (cascade++ % 7) * 26;
+        w.style.left = `${130 + off}px`;
+        w.style.top = `${28 + off}px`;
+        w.dataset.placed = '1';
+        focusWin(w);
+        $('.wb-term-screen', w)?.focus();
+      }
+    }
+    tickClocks();
+  });
+})();

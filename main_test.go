@@ -225,3 +225,14 @@ func TestInteractivePTYShell(t *testing.T) {
 	_ = sess.WriteInput([]byte("echo AFTER_SIGINT_OK\r"))
 	waitForText("AFTER_SIGINT_OK", 3*time.Second)
 }
+
+func TestEmbeddedFrontend(t *testing.T) {
+	handler := newHandler(filepath.Join(t.TempDir(), "filesystem.md"), "")
+	for _, path := range []string{"/", "/webbench.css", "/wb.js", "/ui/webbench-ui.css", "/ui/webbench-ui.js", "/vendor-assets/talkdom.min.js", "/fonts/TopazPlus_a1200_v1.0.ttf", "/fonts/Topaz_a1200_v1.0.ttf"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK || rec.Body.Len() == 0 {
+			t.Errorf("embedded asset %s: status %d, size %d", path, rec.Code, rec.Body.Len())
+		}
+	}
+}

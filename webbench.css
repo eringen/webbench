@@ -10,8 +10,7 @@
   src:
     local('TopazPlus a600a1200a4000'),
     local('TopazPlus_a1200'),
-    url('./fonts/TopazPlus_a1200_v1.0.ttf') format('truetype'),
-    url('https://cdn.jsdelivr.net/gh/rewtnull/amigafonts@master/ttf/TopazPlus_a1200_v1.0.ttf') format('truetype');
+    url('./fonts/TopazPlus_a1200_v1.0.ttf') format('truetype');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -22,8 +21,7 @@
   src:
     local('Topaz a600a1200a4000'),
     local('Topaz_a1200'),
-    url('./fonts/Topaz_a1200_v1.0.ttf') format('truetype'),
-    url('https://cdn.jsdelivr.net/gh/rewtnull/amigafonts@master/ttf/Topaz_a1200_v1.0.ttf') format('truetype');
+    url('./fonts/Topaz_a1200_v1.0.ttf') format('truetype');
   font-weight: 400;
   font-style: normal;
   font-display: swap;

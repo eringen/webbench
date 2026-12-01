@@ -1,0 +1,91 @@
+package wbui
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+func TestGadToolsWidgetsAndRegistry(t *testing.T) {
+	reg := NewRegistry()
+	reg.Register(&App{
+		ID:      "demo",
+		Name:    "DemoApp",
+		Icon:    "prefs",
+		Width:   500,
+		Height:  320,
+		Comment: "Unit test app",
+		Render: func(r *http.Request) Node {
+			return Tabs("t1",
+				Tab{
+					Key:   "main",
+					Label: "Main",
+					Content: Form("f1",
+						BevelBox("Settings",
+							Field("Host", StringInput("in-host", "host", "amiga", "")),
+							Field("Mode", Cycle("cyc-1", "mode", []string{"PAL", "NTSC"}, "NTSC")),
+							Checkbox("chk-1", "dots", "Show Dots", true),
+							MX("mx-1", "boot", []MXOption{{Value: "gui", Label: "GUI"}, {Value: "cli", Label: "CLI"}}, "gui"),
+							Slider("sl-1", "vol", 0, 64, 48),
+							Gauge(75, "75% used"),
+						),
+						SubmitButton("Save", "out-1", "f1", "/api/apps/demo/save"),
+						Receiver("out-1", Readout("Idle", false)),
+					),
+				},
+			)
+		},
+		Actions: map[string]ActionFunc{
+			"save": func(w http.ResponseWriter, r *http.Request) Node {
+				SetTrigger(w, "status text: Saved")
+				return Readout("host="+r.FormValue("host")+",mode="+r.FormValue("mode"), true)
+			},
+		},
+	})
+
+	mux := http.NewServeMux()
+	reg.Mount(mux, "/api/apps")
+
+	// 1. Test initial GET /api/apps/demo render
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/apps/demo", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/apps/demo status = %d", rec.Code)
+	}
+	html := rec.Body.String()
+	for _, want := range []string{
+		`ui-tab: main`,
+		`ui-cycle: next`,
+		`data-index="1"`,
+		`ui-check: toggle`,
+		`ui-mx: gui`,
+		`ui-submit: f1 to: /api/apps/demo/save`,
+		`width:75%`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("rendered HTML missing %q:\n%s", want, html)
+		}
+	}
+
+	// 2. Test POST /api/apps/demo/save action & X-TalkDOM-Trigger
+	form := url.Values{"host": {"nixos"}, "mode": {"PAL"}}
+	reqPost := httptest.NewRequest(http.MethodPost, "/api/apps/demo/save", strings.NewReader(form.Encode()))
+	reqPost.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	recPost := httptest.NewRecorder()
+	mux.ServeHTTP(recPost, reqPost)
+	if recPost.Code != http.StatusOK || !strings.Contains(recPost.Body.String(), "host=nixos,mode=PAL") {
+		t.Fatalf("POST action failed: %d %s", recPost.Code, recPost.Body.String())
+	}
+	if recPost.Header().Get("X-TalkDOM-Trigger") != "status text: Saved" {
+		t.Fatalf("unexpected trigger header: %q", recPost.Header().Get("X-TalkDOM-Trigger"))
+	}
+
+	// 3. Test filesystem.md Apps drawer emission
+	var md strings.Builder
+	reg.WriteFilesystemDrawer(&md, "/api/apps")
+	if !strings.Contains(md.String(), "## Drawer: Apps") || !strings.Contains(md.String(), "- winurl: /api/apps/demo") {
+		t.Fatalf("unexpected filesystem.md drawer:\n%s", md.String())
+	}
+}

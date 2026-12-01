@@ -1,0 +1,391 @@
+/* ==========================================================================
+   Webbench UI Library (GadTools / Intuition V40 Component System)
+   4-Color AmigaOS 3.1 Palette + Pixel-Crisp Topaz 16px Metrics
+   ========================================================================== */
+
+/* ---------- Layout Primitives ---------- */
+.wb-vbox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wb-hbox {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.wb-hbox-stretch {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.wb-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.wb-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.wb-field {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.wb-field-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- GadTools BevelBox (Raised & Recessed Group Frames) ---------- */
+.wb-bevelbox {
+  position: relative;
+  padding: 10px;
+  background: var(--wb-gray);
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+  box-shadow:
+    inset 1px 1px 0 var(--wb-white),
+    inset -1px -1px 0 var(--wb-black);
+}
+
+.wb-bevelbox-title {
+  display: inline-block;
+  background: var(--wb-blue);
+  color: var(--wb-white);
+  padding: 1px 6px;
+  margin-bottom: 8px;
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+}
+
+/* ---------- GadTools Folder Tabs (ClickTab) ---------- */
+.wb-tabs {
+  display: flex;
+  flex-direction: column;
+}
+
+.wb-tab-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding-left: 4px;
+}
+
+.wb-tab-btn {
+  background: var(--wb-gray);
+  color: var(--wb-black);
+  padding: 3px 12px 2px;
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+  cursor: pointer;
+}
+
+.wb-tab-btn.active {
+  background: var(--wb-blue);
+  color: var(--wb-white);
+  padding-bottom: 4px;
+  margin-bottom: -1px;
+  border-bottom-color: var(--wb-blue);
+  z-index: 2;
+}
+
+.wb-tab-panel {
+  display: none;
+  padding: 10px;
+  background: var(--wb-gray);
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+}
+
+.wb-tab-panel.active {
+  display: block;
+}
+
+/* ---------- GadTools String / Integer Gadget (Authentic Double-Ridge Bevel!) ---------- */
+.wb-string-wrap {
+  padding: 2px;
+  background: var(--wb-gray);
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+}
+
+.wb-string {
+  width: 100%;
+  background: var(--wb-gray);
+  color: var(--wb-black);
+  padding: 2px 6px;
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+  outline: none;
+  caret-color: var(--wb-blue);
+  user-select: text;
+}
+
+.wb-string:focus {
+  background: var(--wb-white);
+}
+
+/* ---------- GadTools Cycle Gadget (Signature Amiga ↻ Cycle Button!) ---------- */
+.wb-cycle {
+  display: inline-flex;
+  align-items: stretch;
+  min-width: 160px;
+  height: 24px;
+  padding: 0;
+  background: var(--wb-gray);
+  color: var(--wb-black);
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+  outline: 1px solid var(--wb-black);
+  cursor: pointer;
+}
+
+.wb-cycle:active {
+  background: var(--wb-blue);
+  color: var(--wb-white);
+  border-top-color: var(--wb-black);
+  border-left-color: var(--wb-black);
+  border-right-color: var(--wb-white);
+  border-bottom-color: var(--wb-white);
+}
+
+.wb-cycle-glyph {
+  width: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid var(--wb-black);
+  box-shadow: 1px 0 0 var(--wb-white);
+  flex-shrink: 0;
+}
+
+.wb-cycle-glyph svg {
+  width: 14px;
+  height: 14px;
+  shape-rendering: crispEdges;
+}
+
+.wb-cycle-label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+/* ---------- GadTools Checkbox Gadget ---------- */
+.wb-checkbox-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  color: var(--wb-black);
+  border: 0;
+  padding: 2px 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.wb-checkbox-box {
+  width: 20px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--wb-gray);
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+  flex-shrink: 0;
+}
+
+.wb-checkbox-btn.checked .wb-checkbox-box {
+  background: var(--wb-blue);
+  color: var(--wb-white);
+}
+
+/* ---------- GadTools MX (Mutual Exclude / Radio) Gadget ---------- */
+.wb-mx-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wb-mx-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  color: var(--wb-black);
+  border: 0;
+  padding: 1px 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.wb-mx-dot {
+  width: 14px;
+  height: 14px;
+  background: var(--wb-gray);
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+  position: relative;
+  flex-shrink: 0;
+}
+
+.wb-mx-item.selected .wb-mx-dot {
+  background: var(--wb-blue);
+  border-top-color: var(--wb-black);
+  border-left-color: var(--wb-black);
+  border-right-color: var(--wb-white);
+  border-bottom-color: var(--wb-white);
+}
+
+.wb-mx-item.selected .wb-mx-dot::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  background: var(--wb-white);
+}
+
+/* ---------- GadTools Proportional Slider & Dithered Gauge ---------- */
+.wb-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wb-slider {
+  flex: 1;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 16px;
+  margin: 0;
+  background-color: var(--wb-gray);
+  background-image:
+    linear-gradient(45deg, var(--wb-white) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--wb-white) 25%, transparent 25%);
+  background-size: 2px 2px;
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+  cursor: pointer;
+}
+
+.wb-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 14px;
+  background: var(--wb-blue);
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+}
+
+.wb-slider-val {
+  min-width: 36px;
+  text-align: right;
+}
+
+.wb-gauge {
+  height: 18px;
+  position: relative;
+  background-color: var(--wb-gray);
+  background-image:
+    linear-gradient(45deg, var(--wb-white) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--wb-white) 25%, transparent 25%);
+  background-size: 2px 2px;
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+}
+
+.wb-gauge-fill {
+  height: 100%;
+  background: var(--wb-blue);
+  border-right: 1px solid var(--wb-black);
+}
+
+.wb-gauge-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--wb-black);
+  background: rgba(255, 255, 255, 0.72);
+  width: fit-content;
+  margin: auto;
+  padding: 0 4px;
+}
+
+/* ---------- GadTools Readout (TEXT_KIND / NUMBER_KIND) ---------- */
+.wb-readout {
+  padding: 3px 8px;
+  background: var(--wb-gray);
+  color: var(--wb-black);
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+  user-select: text;
+}
+
+.wb-readout-white {
+  background: var(--wb-white);
+}
+
+/* ---------- GadTools Listview ---------- */
+.wb-listview {
+  max-height: 150px;
+  overflow-y: auto;
+  background: var(--wb-white);
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+}
+
+/* ---------- Intuition System Alert Banner ---------- */
+.wb-sysalert {
+  padding: 8px 10px;
+  background: var(--wb-black);
+  color: var(--wb-white);
+  border: 2px solid var(--wb-blue);
+  outline: 1px solid var(--wb-black);
+}

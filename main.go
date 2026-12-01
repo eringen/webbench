@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"embed"
 	"encoding/hex"
 	"flag"
 	"fmt"
@@ -54,10 +55,13 @@ var (
 	appRegistry = buildAppRegistry()
 )
 
+//go:embed index.html webbench.css wb.js ui fonts vendor-assets
+var frontendFiles embed.FS
+
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8080", "HTTP listen address")
 	fsFile := flag.String("fs", "filesystem.md", "Path to structured filesystem.md")
-	staticDir := flag.String("dir", ".", "Frontend static directory to serve")
+	staticDir := flag.String("dir", "", "Override embedded frontend with a static directory")
 	flag.BoolVar(&showDots, "dotfiles", false, "Include hidden dotfiles in drawers")
 	flag.Parse()
 
@@ -220,7 +224,10 @@ func newHandler(fsFile, staticDir string) http.Handler {
 	})
 
 	// Serve filesystem.md without caching so talkDOM reloads always see fresh state
-	fileServer := http.FileServer(http.Dir(staticDir))
+	fileServer := http.FileServer(http.FS(frontendFiles))
+	if staticDir != "" {
+		fileServer = http.FileServer(http.Dir(staticDir))
+	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/filesystem.md" {
 			serveNoCacheFile(w, r, fsFile, "text/markdown; charset=utf-8")
