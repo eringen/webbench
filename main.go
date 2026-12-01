@@ -77,6 +77,7 @@ func newHandler(fsFile, staticDir string) http.Handler {
 	mux := http.NewServeMux()
 	appRegistry.Mount(mux, "/api/apps")
 	mountUIEndpoints(mux, fsFile)
+	mountShellEndpoints(mux, fsFile)
 
 	// Live top-bar memory readout (polled by talkDOM poll: 3s) + external filesystem change detector
 	mux.HandleFunc("/api/mem", func(w http.ResponseWriter, r *http.Request) {
@@ -562,11 +563,30 @@ func syncFilesystemMD(destPath string) error {
 
 func readMemoryBarLine() string {
 	freeB, usedB, totalB := readSystemMemoryBytes()
-	sh := filepath.Base(userShellBinary())
+	sh := activeShellLabel()
 	if totalB > 0 {
 		return fmt.Sprintf("Webbench 3.1 [%s]   %s free mem   %s in use", sh, formatComma(freeB), formatComma(usedB))
 	}
 	return "Webbench 3.1   Memory unavailable"
+}
+
+func activeShellLabel() string {
+	ptySessionsMu.Lock()
+	defer ptySessionsMu.Unlock()
+	for _, s := range ptySessions {
+		s.mu.Lock()
+		alive, sh, fg := s.alive, s.shellName, s.fgComm
+		s.mu.Unlock()
+		if alive {
+			if fg != "" && fg != sh {
+				return sh + " -> " + fg
+			}
+			if sh != "" {
+				return sh
+			}
+		}
+	}
+	return filepath.Base(userShellBinary())
 }
 
 func readSystemMemoryBytes() (freeBytes, usedBytes, totalBytes int64) {

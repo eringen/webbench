@@ -169,3 +169,59 @@ func TestWebbenchBackendFeatures(t *testing.T) {
 		t.Fatalf("POST /api/apps/gadtools/submit failed: %d %s", recGT.Code, recGT.Body.String())
 	}
 }
+
+func TestInteractivePTYShell(t *testing.T) {
+	tmpDir := t.TempDir()
+	fsPath := filepath.Join(tmpDir, "filesystem.md")
+
+	sess, err := getOrStartShellSession("ptytest", tmpDir, fsPath)
+	if err != nil {
+		t.Fatalf("getOrStartShellSession failed: %v", err)
+	}
+	defer closeShellSession("ptytest")
+
+	waitForText := func(substr string, timeout time.Duration) shellFrame {
+		deadline := time.Now().Add(timeout)
+		for time.Now().Before(deadline) {
+			snap := sess.snapshot()
+			if strings.Contains(snap.HTML, substr) {
+				return snap
+			}
+			time.Sleep(40 * time.Millisecond)
+		}
+		t.Fatalf("timed out waiting for %q in PTY screen; got:\n%s", substr, sess.snapshot().HTML)
+		return shellFrame{}
+	}
+
+	// 1. Verify persistent environment variable across interactive commands
+	if err := sess.WriteInput([]byte("export WB_VAR=webbench_pty\r")); err != nil {
+		t.Fatalf("WriteInput failed: %v", err)
+	}
+	_ = sess.WriteInput([]byte("echo RESULT_$WB_VAR\r"))
+	snap := waitForText("RESULT_webbench_pty", 4*time.Second)
+	t.Logf("Initial PTY title=%q subbar=%q", snap.Title, snap.Subbar)
+
+	// 2. Launch a foreground command (sleep) and verify the session reflects the running process,
+	// then interrupt it with Ctrl+C (\x03) and verify the shell recovers!
+	_ = sess.WriteInput([]byte("sleep 5\r"))
+	deadline := time.Now().Add(3 * time.Second)
+	sawSleep := false
+	for time.Now().Before(deadline) {
+		sess.refreshForegroundProcess()
+		st := sess.snapshot()
+		if strings.Contains(st.Title, "sleep") || strings.Contains(st.Subbar, "sleep") {
+			sawSleep = true
+			t.Logf("Reflected foreground process: title=%q | membar=%q", st.Title, readMemoryBarLine())
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !sawSleep {
+		t.Fatalf("expected shell title/subbar to reflect running foreground 'sleep', got %q", sess.snapshot().Title)
+	}
+
+	// Send Ctrl+C to interrupt sleep and verify shell returns to ready state
+	_ = sess.WriteInput([]byte{0x03})
+	_ = sess.WriteInput([]byte("echo AFTER_SIGINT_OK\r"))
+	waitForText("AFTER_SIGINT_OK", 3*time.Second)
+}

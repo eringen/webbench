@@ -1,4 +1,4 @@
-/* Webbench 3.1 — Thin Desktop, File Action & Shell Glue (UI rendered by Go pkg/wbui + talkDOM) */
+/* Webbench 3.1 — Thin Desktop, File Action & Interactive PTY Shell Glue */
 (() => {
   'use strict';
 
@@ -6,7 +6,7 @@
   if (!M) return;
 
   let selected = null;
-  const hist = {};
+  const terms = new Map();
   const enc = encodeURIComponent;
   const dec = (s) => decodeURIComponent(s || '');
   const $ = (q, r = document) => r.querySelector(q);
@@ -86,24 +86,72 @@
     'last-msg:': () => alert($('[receiver="status"]')?.textContent || 'Webbench 3.1 ready.')
   });
 
-  document.addEventListener('talkdom:done', syncSelectionClasses);
-  document.addEventListener('keydown', (e) => {
-    if (e.target.matches('[data-shell]')) {
-      const id = e.target.dataset.shell, h = (hist[id] ||= { list: [], idx: 0 });
-      if (e.key === 'Enter') {
-        const v = e.target.value; e.target.value = '';
-        if (v.trim()) { h.list.push(v); h.idx = h.list.length; }
-        if (v.trim() === 'clear') { const l = $(`[receiver="shell-log-${id}"]`); if (l) l.innerHTML = ''; return; }
-        talkDOM.send(`shell-log-${id} post: /api/shell?id=${id}&cmd=${enc(v)} apply: append`).then(() => {
-          const l = $(`[receiver="shell-log-${id}"]`); if (l) l.scrollTop = l.scrollHeight;
-        });
-      } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && h.list.length) {
-        e.preventDefault();
-        h.idx = Math.max(0, Math.min(h.list.length, h.idx + (e.key === 'ArrowUp' ? -1 : 1)));
-        e.target.value = h.list[h.idx] || '';
+  /* ---------- Interactive PTY Terminal Stream & Keystroke Bridge ---------- */
+  const sendTerm = (id, data) => {
+    const s = terms.get(id);
+    if (!s || !data) return;
+    s.buf += data;
+    if (s.sending) return;
+    s.sending = true;
+    (async () => {
+      while (s.buf) {
+        const chunk = s.buf; s.buf = '';
+        await fetch(`/api/shell/input?id=${enc(id)}`, { method: 'POST', body: chunk });
       }
-    } else if (e.key === 'Escape') talkDOM.send('menubar wb-menu: none');
+      s.sending = false;
+    })();
+  };
+
+  const syncTerminals = () => {
+    for (const [id, s] of terms) {
+      if (!document.getElementById(`term-${id}`)) {
+        s.es.close();
+        terms.delete(id);
+        fetch(`/api/shell/action?id=${enc(id)}&op=close`, { method: 'POST' });
+      }
+    }
+    $$('[data-term]').forEach((el) => {
+      const id = el.dataset.term;
+      if (terms.has(id)) return;
+      const es = new EventSource(`/api/shell/stream?id=${enc(id)}&dir=${enc(el.dataset.dir || '')}`);
+      terms.set(id, { es, buf: '', sending: false });
+      es.onmessage = (ev) => {
+        const f = JSON.parse(ev.data), win = el.closest('.wb-window');
+        el.innerHTML = f.html;
+        el.scrollTop = el.scrollHeight;
+        if (win) {
+          const t = $('.wb-win-title', win), sb = $('.wb-subbar-info', win);
+          if (t && f.title) t.textContent = f.title;
+          if (sb && f.subbar) sb.textContent = f.subbar;
+        }
+      };
+    });
+  };
+
+  const KEY_MAP = { Enter: '\r', Backspace: '\x7f', Tab: '\t', Escape: '\x1b', ArrowUp: '\x1b[A', ArrowDown: '\x1b[B', ArrowRight: '\x1b[C', ArrowLeft: '\x1b[D', Home: '\x1b[H', End: '\x1b[F', Delete: '\x1b[3~', PageUp: '\x1b[5~', PageDown: '\x1b[6~' };
+  document.addEventListener('keydown', (e) => {
+    const term = e.target.closest('[data-term]');
+    if (!term) { if (e.key === 'Escape') talkDOM.send('menubar wb-menu: none'); return; }
+    if (e.metaKey) return;
+    const id = term.dataset.term;
+    if (e.ctrlKey && e.key.length === 1) {
+      const code = e.key.toUpperCase().charCodeAt(0);
+      if (code >= 64 && code <= 95) { e.preventDefault(); sendTerm(id, String.fromCharCode(code - 64)); }
+      return;
+    }
+    if (KEY_MAP[e.key]) { e.preventDefault(); sendTerm(id, KEY_MAP[e.key]); return; }
+    if (e.key.length === 1 && !e.altKey) { e.preventDefault(); sendTerm(id, e.key); }
   });
+
+  document.addEventListener('paste', (e) => {
+    const term = e.target.closest('[data-term]');
+    if (!term) return;
+    e.preventDefault();
+    sendTerm(term.dataset.term, e.clipboardData?.getData('text') || '');
+  });
+
+  document.addEventListener('talkdom:done', () => { syncSelectionClasses(); syncTerminals(); });
+  new MutationObserver(syncTerminals).observe(document.body, { childList: true, subtree: true });
 
   talkDOM.send('desktop get: /api/desktop apply: inner');
 })();
