@@ -6,6 +6,7 @@
   <title>Webbench 3.1</title>
   <link rel="preload" href="https://cdn.jsdelivr.net/gh/rewtnull/amigafonts@master/ttf/TopazPlus_a1200_v1.0.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="webbench.css">
+  <link rel="stylesheet" href="ui/webbench-ui.css">
   <script src="https://cdn.jsdelivr.net/npm/talkdom@0.6.0/dist/talkdom.min.js"></script>
 </head>
 <body class="wb-body">
@@ -107,6 +108,12 @@
         <div class="wb-dropdown" role="menu">
           <button type="button" role="menuitem" sender="windows shell: open | windows apply: append; menubar menu: none">
             <span>Shell (CLI)</span>
+          </button>
+          <button type="button" role="menuitem" sender="windows app: sysmon | windows apply: append; menubar menu: none">
+            <span>SysMonitor</span>
+          </button>
+          <button type="button" role="menuitem" sender="windows app: gadtools | windows apply: append; menubar menu: none">
+            <span>GadTools Gallery</span>
           </button>
           <button type="button" role="menuitem" sender="windows clock: open | windows apply: append; menubar menu: none">
             <span>Clock</span>
@@ -214,6 +221,7 @@
     <symbol id="ico-doc-1" viewBox="0 0 28 19"><rect x="6" y="1" width="16" height="17" fill="#000"/><rect x="7" y="2" width="14" height="15" fill="#68b"/><rect x="17" y="2" width="4" height="4" fill="#fff"/><rect x="9" y="6" width="8" height="1" fill="#fff"/><rect x="9" y="9" width="10" height="1" fill="#fff"/><rect x="9" y="12" width="10" height="1" fill="#fff"/><rect x="9" y="14" width="6" height="1" fill="#fff"/></symbol>
   </svg>
 
+  <script src="ui/webbench-ui.js"></script>
   <script src="wb.js"></script>
 </body>
 </html>

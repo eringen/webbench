@@ -50,6 +50,8 @@ var (
 
 	shellMu  sync.Mutex
 	shellCwd = map[string]string{}
+
+	appRegistry = buildAppRegistry()
 )
 
 func main() {
@@ -73,6 +75,7 @@ func main() {
 
 func newHandler(fsFile, staticDir string) http.Handler {
 	mux := http.NewServeMux()
+	appRegistry.Mount(mux, "/api/apps")
 
 	// Live top-bar memory readout (polled by talkDOM poll: 3s) + external filesystem change detector
 	mux.HandleFunc("/api/mem", func(w http.ResponseWriter, r *http.Request) {
@@ -538,6 +541,9 @@ func syncFilesystemMD(destPath string) error {
 		watchDir(userDrawer.Mount)
 		writeRootVolume(&b, *userDrawer)
 	}
+
+	// 3. Registered Webbench UI SDK Applications drawer on the desktop
+	appRegistry.WriteFilesystemDrawer(&b, "/api/apps")
 
 	tmp := destPath + ".tmp"
 	if err := os.WriteFile(tmp, []byte(b.String()), 0644); err != nil {

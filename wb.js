@@ -100,9 +100,21 @@
     });
   }
 
+  function openAppWin(title, winurl, comment = 'Webbench UI SDK Application', w = 620, h = 400) {
+    const id = `w${S.seq + 1}`;
+    const html = winHtml({
+      key: `sdk:${winurl}`, title, w, h,
+      subbar: `<span class="wb-subbar-info">${esc(comment)}</span><span class="wb-subbar-actions"><button type="button" class="wb-mini-btn" sender="body-${id} get: ${winurl} apply: inner">Reload</button></span>`,
+      body: '<div class="wb-empty-drawer">Loading application...</div>'
+    });
+    if (html) setTimeout(() => talkDOM.send(`body-${id} get: ${winurl} apply: inner`), 0);
+    return html;
+  }
+
   function openNode(n) {
     if (!n) return '';
     if (n.meta.sender) { talkDOM.send(n.meta.sender); return ''; }
+    if (n.meta.winurl) return openAppWin(n.name, n.meta.winurl, n.meta.comment || n.name, parseInt(n.meta.width || '600', 10), parseInt(n.meta.height || '380', 10));
     if (n.meta.url) {
       const id = `w${S.seq + 1}`, recv = n.meta.poll ? `live-${id} get: ${n.meta.url} apply: text poll: ${n.meta.poll}` : `live-${id}`;
       const editBtns = n.meta.realpath ? `<button type="button" class="wb-mini-btn" sender="windows edit-file: ${id}">Edit</button><button type="button" class="wb-mini-btn" sender="windows save-file: ${id}">Save</button>` : '';
@@ -287,6 +299,7 @@
     }),
     'cleanup:': () => $$('.wb-window').forEach((w, i) => { w.classList.remove('zoomed'); w.style.left = `${120 + (i % 6) * 28}px`; w.style.top = `${24 + (i % 6) * 28}px`; }),
     'about:': () => winHtml({ key: 'req:about', title: 'About Webbench', w: 450, h: 230, body: tpl('tpl-about', { KS: esc(S.fs.meta.kickstart || '40.68'), WB: esc(S.fs.meta.webbench || '40.42'), ID: `w${S.seq + 1}` }) }),
+    'app:': (_el, appId) => openAppWin(appId === 'sysmon' ? 'SysMonitor' : 'GadTools Gallery', `/api/apps/${appId}`),
     'shell:': () => shellWin(),
     'clock:': () => winHtml({ key: 'app:clock', title: 'Clock', w: 280, h: 240, body: $('#tpl-clock').innerHTML }),
     'raw-win:': (_el, content, title) => winHtml({ key: `raw:${title}`, title: `MultiView: ${title} (Live)`, w: 600, h: 380, subbar: `<span class="wb-subbar-info">Live source fetched via talkDOM get: ./${esc(title)}</span>`, body: `<pre class="wb-doc-view">${esc(content)}</pre>` })

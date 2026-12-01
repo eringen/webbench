@@ -130,4 +130,21 @@ func TestWebbenchBackendFeatures(t *testing.T) {
 	if !strings.Contains(recSh1.Header().Get("X-TalkDOM-Trigger"), "prompt-testsh prompt:") {
 		t.Fatalf("expected prompt update in X-TalkDOM-Trigger, got %q", recSh1.Header().Get("X-TalkDOM-Trigger"))
 	}
+
+	// 6. Test Webbench UI SDK built-in apps (/api/apps/sysmon & /api/apps/gadtools)
+	if !strings.Contains(md, "## Drawer: Apps") || !strings.Contains(md, "### File: GadTools Gallery") {
+		t.Fatalf("expected SDK Apps drawer in filesystem.md")
+	}
+	recApp := httptest.NewRecorder()
+	handler.ServeHTTP(recApp, httptest.NewRequest(http.MethodGet, "/api/apps/sysmon", nil))
+	if recApp.Code != http.StatusOK || !strings.Contains(recApp.Body.String(), "sysmon-tabs") {
+		t.Fatalf("GET /api/apps/sysmon failed: %d", recApp.Code)
+	}
+	recGT := httptest.NewRecorder()
+	reqGT := httptest.NewRequest(http.MethodPost, "/api/apps/gadtools/submit", strings.NewReader("profile=NixBox&screen_mode=PAL&repeat_speed=80&show_dotfiles=false&boot_target=graphical"))
+	reqGT.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	handler.ServeHTTP(recGT, reqGT)
+	if recGT.Code != http.StatusOK || !strings.Contains(recGT.Body.String(), "NixBox") || !strings.Contains(recGT.Body.String(), "Mode=PAL") {
+		t.Fatalf("POST /api/apps/gadtools/submit failed: %d %s", recGT.Code, recGT.Body.String())
+	}
 }
