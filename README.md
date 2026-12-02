@@ -1,29 +1,156 @@
 # Webbench 3.1
 
-A faithful **Amiga Webbench 3.1** (Kickstart 40.68 / Webbench 40.42) web desktop, UI component library, and Go SDK — compiled into **one single self-contained binary** (embedding the frontend, Topaz fonts, talkDOM, UI library, and the **fish** shell itself).
+An Amiga-inspired desktop for your browser, backed by your real macOS or Linux machine. Browse drives and folders, edit files, open an interactive fish terminal, and build desktop apps with the included Go SDK.
 
-## Build & Run Single Binary
+Webbench ships as a **single executable** containing the desktop frontend, Topaz fonts, talkDOM, UI components, and a platform-specific fish shell. No separate frontend build, CDN access, or fish installation is needed to use the desktop.
 
-```bash
-# Native build (macOS or Linux/NixOS)
-go build -o webbench .
+## What you can do
+
+- **Explore your machine.** Open mounted drives, your home drawer, and registered apps from the desktop.
+- **Work with real files.** Create, rename, duplicate, edit, and delete files and folders. MultiView displays text and binary previews; watched directories refresh when files change outside Webbench.
+- **Use a real terminal.** The embedded fish shell runs in a PTY with interactive programs, completion, command history, keyboard shortcuts, and streamed terminal output.
+- **Monitor the host.** See live memory usage in the desktop bar and open the included SysMonitor app.
+- **Build desktop tools.** Compose windows, forms, tabs, buttons, and other GadTools-inspired controls with `pkg/wbui`. The GadTools Gallery demonstrates the components.
+
+File operations and terminal commands affect the host machine directly. Webbench is a remote administration interface, not an emulated filesystem or sandbox.
+
+## Quick start
+
+Build from the repository using Go 1.22 or later:
+
+```sh
+CGO_ENABLED=0 go build -trimpath -o webbench .
 ./webbench
-
-# Serve over encrypted HTTPS (auto-generated ECDSA P-256 TLS cert, or pass -tls-cert / -tls-key)
-./webbench -https -addr 0.0.0.0:8443
-
-# Cross-compile single binary for NixOS x86_64
-GOOS=linux GOARCH=amd64 go build -o webbench-linux-amd64 .
 ```
 
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080) (or `https://...:8443` with `-https`) and sign in with your **host OS username and password**.
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in with the **OS account that owns the Webbench process**. Run Webbench as your ordinary user, from a directory you own and can write to.
 
-## Key Capabilities
+If you already have a binary for your platform, Go and the source tree are not needed at runtime:
 
-0. **Host OS Authentication Gate** — Without signing in, the desktop, `wb.js`, `filesystem.md`, shell, and file endpoints are completely blocked (`401 Unauthorized`). Credentials are verified directly against the host OS (macOS OpenDirectory/PAM via `dscl`/`su` over an ephemeral PTY, or Linux/NixOS PAM via `/run/wrappers/bin/su` / `/bin/su` — never passing passwords in process arguments), issuing an `HttpOnly; SameSite=Strict` 256-bit session cookie with CSRF origin validation, CSP headers, and brute-force rate limiting.
+```sh
+chmod +x ./webbench
+./webbench
+```
 
-1. **Live Memory on Top Webbench Bar** — Declaratively polls `/api/mem` (`poll: 3s`) to display live free and used RAM from `/proc/meminfo` (Linux/NixOS) or `sysctl hw.memsize` + `vm_stat` (macOS).
-2. **System Drives, Current User Drawer & SDK Apps Drawer** — Automatically mounts host drives, adds a `## Drawer: <username>` home drawer, and publishes registered SDK apps under `## Drawer: Apps` in [`filesystem.md`](./filesystem.md).
-3. **Embedded Single-Binary Fish Shell (`Tools → Fish Shell (CLI)`)** — Compiles standalone **[fish](https://fishshell.com)** directly into the `webbench` Go binary via `//go:embed` (`vendor-fish/fish-{darwin,linux}-{arm64,amd64}.gz`) and runs it without installing `fish` on the host OS (via anonymous RAM `memfd_create` on Linux/NixOS or `./fish/.bin/fish` inside the project folder on macOS). All configuration (`./fish/config/fish/config.fish`) and history (`./fish/data/fish/fish_history`) stay inside the project folder.
-4. **Live File Manipulations & External Sync** — Create drawers/files, edit & save text files in MultiView, duplicate (`Copy_of_...`), rename, and delete, with automatic watched-directory detection for external OS file changes.
-5. **GadTools / Intuition UI Library & Go SDK** — Build custom Webbench 3.1 & NixOS tools using [`ui/webbench-ui.css`](./ui/webbench-ui.css), [`ui/webbench-ui.js`](./ui/webbench-ui.js), and [`pkg/wbui`](./pkg/wbui/wbui.go) (`Tabs`, `BevelBox`, `Cycle ↻`, `Checkbox`, `MX Radio`, `Double-Bevel StringInput`, `Slider`, `Gauge`, `Listview`, `PollReceiver`, `SubmitButton`). See **[`SDK.md`](./SDK.md)** and open **Tools → GadTools Gallery** or **Tools → SysMonitor** inside Webbench!
+The default listener is loopback-only. On first launch, Webbench generates `filesystem.md` and prepares its local fish configuration and data directories.
+
+## Build for macOS and Linux
+
+Embedded fish payloads are included for these four targets. Run the commands from the repository root:
+
+```sh
+# Linux / NixOS: x86-64
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o webbench-linux-amd64 .
+
+# Linux / NixOS: ARM64
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o webbench-linux-arm64 .
+
+# macOS: Apple Silicon
+CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o webbench-darwin-arm64 .
+
+# macOS: Intel
+CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o webbench-darwin-amd64 .
+```
+
+Copy the matching executable to the target machine. The build embeds the assets as they exist at compile time; rebuild after changing the frontend or embedded shell payloads.
+
+The host still provides OS authentication, PTY support, and commands you run inside the terminal. Linux/NixOS authentication uses the host's `su`/PAM setup; macOS uses OpenDirectory through `dscl`, with a `su` fallback.
+
+## Configuration
+
+Use `./webbench -h` to see the available flags.
+
+| Flag | Default | Purpose |
+| --- | --- | --- |
+| `-addr` | `127.0.0.1:8080` | HTTP or HTTPS listen address. |
+| `-https` | `false` | Enable TLS; generate a temporary self-signed certificate if no certificate pair is supplied. |
+| `-tls-cert`, `-tls-key` | Unset | Use a PEM certificate and private key; supply both. |
+| `-allow-user` | Unset | Further restrict login to a named account. Its UID must still match the server's effective UID. |
+| `-trusted-proxies` | Unset | Comma-separated proxy IPs/CIDRs trusted to supply forwarded scheme and client IP information. |
+| `-fs` | `filesystem.md` | Location of the generated desktop filesystem description. |
+| `-project` | Working directory | Root for local fish configuration, history, cache, and disk runtime. |
+| `-dir` | Unset | Serve frontend files from a directory instead of the embedded assets. |
+| `-dotfiles` | `false` | Include hidden files in drawers. |
+| `-provision-fish` | `false` | Prepare the embedded fish runtime and local configuration, then exit. |
+| `-allow-root` | `false` | Explicitly permit root operation. Avoid this for ordinary use. |
+
+For example, keep runtime files in a dedicated directory:
+
+```sh
+mkdir -p "$HOME/.local/share/webbench"
+./webbench \
+  -project "$HOME/.local/share/webbench" \
+  -fs "$HOME/.local/share/webbench/filesystem.md"
+```
+
+`-project` controls fish's local storage. It does **not** restrict which host files the desktop or terminal can access.
+
+## HTTPS and remote access
+
+For remote use, supply a certificate trusted by your clients:
+
+```sh
+./webbench -addr 0.0.0.0:8443 \
+  -tls-cert /path/to/cert.pem \
+  -tls-key /path/to/key.pem
+```
+
+For local TLS testing, `./webbench -https -addr 127.0.0.1:8443` generates an in-memory self-signed certificate. Browsers will not trust it automatically, and it changes when the process restarts.
+
+When using a reverse proxy, keep the backend on loopback or a restricted network, configure only the actual proxy addresses in `-trusted-proxies`, and have the proxy enforce HTTPS and overwrite forwarded headers. The current backend's loopback exception also accepts HTTP forwarded by a local proxy, so HTTPS enforcement at that proxy is necessary.
+
+## Authentication and security model
+
+Webbench is designed for **one OS account**, with separate browser sessions. Login is restricted to the server process's effective UID; `-allow-user` can narrow that restriction further. Authentication does not create a sandbox or switch the server into another user's account.
+
+The authentication layer includes:
+
+- Random 256-bit session tokens and HttpOnly, SameSite=Strict cookies; Secure cookies for recognized HTTPS requests.
+- Session-bound CSRF tokens and full origin checks for authenticated mutations.
+- Per-session terminal ownership, logout revocation, and terminal-stream expiry checks.
+- A minimal shell environment that avoids inheriting arbitrary server environment variables.
+- Per-IP and per-account login attempt counters, plus a cap on concurrent credential checks.
+- A 12-hour idle session timeout and a 24-hour maximum lifetime. Memory polling and terminal streams do not refresh idle expiry.
+
+The login page and its assets are public; the desktop and operational APIs require a valid session. Passwords are verified against the host OS rather than stored in an application password database.
+
+There are still known hardening gaps: login attempt tracking fails open when its tables reach capacity, and fish preparation currently happens before the root startup check. Do not launch Webbench with `sudo` or from a directory writable by untrusted users. This project should not be treated as a hardened public-facing or multi-user zero-trust service.
+
+## Runtime files
+
+Single-executable distribution still creates writable runtime state:
+
+| Path | Contents |
+| --- | --- |
+| `filesystem.md` | Generated drive, drawer, and app description; updated during use. |
+| `fish/config/fish/` | Fish configuration, functions, and Webbench integration hooks. |
+| `fish/data/fish/` | Fish history and persistent shell data. |
+| `fish/cache/fish/` | Shell cache. |
+| `fish/.bin/fish` | Extracted shell on macOS and the Linux disk fallback. |
+
+Fish paths are relative to `-project`; `-fs` is configured independently. On Linux, Webbench first attempts to execute the embedded shell from an anonymous memory-backed file. Your host's files remain in their original locations.
+
+## Develop apps and UI
+
+Read the [SDK guide](SDK.md) for component examples and app registration. Start with [apps.go](apps.go) for the bundled applications and [pkg/wbui](pkg/wbui/wbui.go) for the Go builders.
+
+The frontend uses declarative talkDOM interactions with the shared [UI stylesheet](ui/webbench-ui.css) and [UI methods](ui/webbench-ui.js). For local frontend development:
+
+```sh
+go run . -dir .
+```
+
+State-changing app endpoints must use POST and comply with the authentication and CSRF middleware. The desktop loads `ui/wb-csrf.js` to attach CSRF headers to frontend requests.
+
+Run the test suite with:
+
+```sh
+go test ./...
+go test -race ./...
+```
+
+Tests cover backend operations, UI components, and authentication/session controls. Credential verification is mocked in the login tests; verify real OS login behavior on each deployment platform.
+
+## Credits
+
+Webbench's visual language is inspired by AmigaOS 3.1, Intuition, and GadTools. It includes Topaz fonts from [rewtnull/amigafonts](https://github.com/rewtnull/amigafonts), [talkDOM](https://talkdom.org), and the [fish shell](https://fishshell.com).
