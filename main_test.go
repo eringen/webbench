@@ -274,11 +274,24 @@ func TestInteractivePTYShell(t *testing.T) {
 
 func TestEmbeddedFrontend(t *testing.T) {
 	handler := withTestAuth(t, newHandler(filepath.Join(t.TempDir(), "filesystem.md"), ""))
-	for _, path := range []string{"/", "/webbench.css", "/wb.js", "/ui/wb-csrf.js", "/ui/webbench-ui.css", "/ui/webbench-ui.js", "/vendor-assets/talkdom.min.js", "/fonts/TopazPlus_a1200_v1.0.ttf", "/fonts/Topaz_a1200_v1.0.ttf"} {
+	for _, path := range []string{"/", "/webbench.css", "/wb.js", "/ui/wb-csrf.js", "/ui/wb-theme.js", "/ui/webbench-ui.css", "/ui/webbench-ui.js", "/vendor-assets/talkdom.min.js", "/fonts/TopazPlus_a1200_v1.0.ttf", "/fonts/Topaz_a1200_v1.0.ttf"} {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusOK || rec.Body.Len() == 0 {
 			t.Errorf("embedded asset %s: status %d, size %d", path, rec.Code, rec.Body.Len())
 		}
+	}
+
+	// Dark colour scheme: palette defined, menu toggle present, theme bootstrap public on login page
+	css, _ := frontendFiles.ReadFile("webbench.css")
+	idx, _ := frontendFiles.ReadFile("index.html")
+	if !strings.Contains(string(css), `:root[data-theme="dark"]`) {
+		t.Error("webbench.css missing dark palette")
+	}
+	if !strings.Contains(string(idx), `sender="desktop wb-theme: toggle;`) || !strings.Contains(string(idx), `<script src="ui/wb-theme.js">`) {
+		t.Error("index.html missing Dark Mode menu item or theme bootstrap")
+	}
+	if !isPublicLoginAsset("/ui/wb-theme.js") {
+		t.Error("wb-theme.js must load on the login page")
 	}
 }

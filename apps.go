@@ -12,6 +12,7 @@ import (
 
 func buildAppRegistry() *wbui.Registry {
 	reg := wbui.NewRegistry()
+	reg.Register(newUnpackerApp())
 	reg.Register(newSysMonitorApp())
 	reg.Register(newGadToolsGalleryApp())
 	return reg

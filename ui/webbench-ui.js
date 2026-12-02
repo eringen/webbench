@@ -9,6 +9,78 @@
   const $ = (q, r = document) => r.querySelector(q);
   const $$ = (q, r = document) => [...r.querySelectorAll(q)];
 
+  function requester(kind, message, initial = '') {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'wb-ereq' + (kind === 'prompt' ? ' is-input' : '');
+    const title = kind === 'prompt' ? 'Input Request' : 'System Request';
+    dialog.setAttribute('aria-label', title);
+    dialog.innerHTML = `<header class="wb-ereq-titlebar"><strong class="wb-ereq-drag"></strong><span class="wb-depth-mark" aria-hidden="true">▣</span></header>
+      <form method="dialog"><div class="wb-ereq-body"><p class="wb-ereq-text"></p></div>
+      <div class="wb-ereq-gadgets"><button class="wb-btn" value="ok">Ok</button></div></form>`;
+    $('.wb-ereq-drag', dialog).textContent = title;
+    $('.wb-ereq-text', dialog).textContent = message;
+    let input;
+    if (kind === 'prompt') {
+      const field = document.createElement('label');
+      field.className = 'wb-ereq-field';
+      field.innerHTML = 'Name: <span class="wb-string-wrap"><input class="wb-string"></span>';
+      input = $('input', field);
+      input.value = initial;
+      input.setAttribute('aria-label', message);
+      $('.wb-ereq-body', dialog).append(field);
+    }
+    if (kind !== 'alert') {
+      const cancel = document.createElement('button');
+      cancel.className = 'wb-btn';
+      cancel.value = 'cancel';
+      cancel.textContent = 'Cancel';
+      $('.wb-ereq-gadgets', dialog).append(cancel);
+    }
+    $('form', dialog).addEventListener('submit', event => {
+      event.preventDefault();
+      dialog.close(event.submitter?.value || 'ok');
+    });
+    const bar = $('.wb-ereq-titlebar', dialog);
+    bar.onpointerdown = event => {
+      if (event.button !== 0) return;
+      const rect = dialog.getBoundingClientRect();
+      const dx = event.clientX - rect.left, dy = event.clientY - rect.top;
+      dialog.style.margin = '0';
+      dialog.style.inset = 'auto';
+      const move = e => {
+        dialog.style.left = Math.max(0, Math.min(innerWidth - rect.width, e.clientX - dx)) + 'px';
+        dialog.style.top = Math.max(0, Math.min(innerHeight - rect.height, e.clientY - dy)) + 'px';
+      };
+      move(event);
+      bar.setPointerCapture(event.pointerId);
+      bar.onpointermove = move;
+      bar.onlostpointercapture = () => { bar.onpointermove = null; };
+      event.preventDefault();
+    };
+    dialog.addEventListener('keydown', event => event.stopPropagation());
+    document.body.append(dialog);
+    return new Promise(resolve => {
+      dialog.addEventListener('close', () => {
+        const ok = dialog.returnValue === 'ok';
+        dialog.remove();
+        resolve(input ? (ok ? input.value : null) : ok);
+      }, { once: true });
+      dialog.showModal();
+      if (input) { input.focus(); input.select(); }
+    });
+  }
+
+  window.wbDialogs = {
+    alert: message => requester('alert', message),
+    confirm: message => requester('confirm', message),
+    prompt: (message, initial) => requester('prompt', message, initial)
+  };
+  M['alert:'] = (_el, message) => window.wbDialogs.alert(message);
+  M['input:'] = (_el, message, initial) => window.wbDialogs.prompt(message, initial);
+  M['confirm:'] = async (_el, message) => {
+    if (!await window.wbDialogs.confirm(message)) return Promise.reject('cancelled');
+  };
+
   function focusWin(win) {
     if (!win) return;
     $$('.wb-window.active').forEach((w) => w.classList.remove('active'));
@@ -22,6 +94,13 @@
       m.classList.toggle('open', name !== 'none' && m.dataset.menu === name && !m.classList.contains('open'))),
     'wb-redirect:': (_el, target) => { window.location.replace(target || '/'); },
     'wb-toggle:': (el, cls) => el.classList.toggle(cls),
+    'wb-theme:': (_el, mode) => {
+      const root = document.documentElement;
+      const dark = mode === 'toggle' ? root.dataset.theme !== 'dark' : mode === 'dark';
+      if (dark) root.dataset.theme = 'dark'; else delete root.dataset.theme;
+      try { localStorage.setItem('wb-theme', dark ? 'dark' : 'light'); } catch (_) { /* ignore */ }
+      $$('[data-theme-toggle]').forEach((b) => b.setAttribute('aria-checked', String(dark)));
+    },
     'wb-close:': (_el, id) => $(`#${id}`)?.remove(),
     'wb-close-active:': () => $('.wb-window.active')?.remove(),
     'wb-clear:': (el) => { el.innerHTML = ''; },
@@ -164,4 +243,6 @@
     }
     tickClocks();
   });
+
+  $$('[data-theme-toggle]').forEach((b) => b.setAttribute('aria-checked', String(document.documentElement.dataset.theme === 'dark')));
 })();

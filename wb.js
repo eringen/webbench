@@ -44,20 +44,20 @@
       if ($('.wb-doc-edit', w) || !w.dataset.refreshUrl) return;
       talkDOM.send(`${w.dataset.refreshTarget} get: ${w.dataset.refreshUrl} apply: ${w.dataset.refreshMode || 'inner'}`);
     }),
-    'fs-mkdir:': (_el, target) => {
+    'fs-mkdir:': async (_el, target) => {
       const dir = targetDirPath(target);
-      const name = dir ? prompt('New Drawer name:') : (alert('Open a drawer window first.'), '');
+      const name = dir ? await window.wbDialogs.prompt('New Drawer name:') : (await window.wbDialogs.alert('Open a drawer window first.'), '');
       if (name) talkDOM.send(`status post: /api/fs/op?op=mkdir&path=${enc(dir)}&name=${enc(name)} apply: text`);
     },
-    'fs-touch:': (_el, target) => {
+    'fs-touch:': async (_el, target) => {
       const dir = targetDirPath(target);
-      const name = dir ? prompt('New File name:') : (alert('Open a drawer window first.'), '');
+      const name = dir ? await window.wbDialogs.prompt('New File name:') : (await window.wbDialogs.alert('Open a drawer window first.'), '');
       if (name) talkDOM.send(`status post: /api/fs/op?op=touch&path=${enc(dir)}&name=${enc(name)} apply: text`);
     },
     'fs-copy:': () => { const rp = selectedEl()?.dataset.realpath; if (rp) talkDOM.send(`status post: /api/fs/op?op=copy&path=${enc(rp)} apply: text`); },
-    'fs-rename:': () => {
+    'fs-rename:': async () => {
       const el = selectedEl(), rp = el?.dataset.realpath, cur = selected?.split('/').pop() || '';
-      const name = rp ? prompt(`Rename "${cur}" to:`, cur) : '';
+      const name = rp ? await window.wbDialogs.prompt(`Rename "${cur}" to:`, cur) : '';
       if (name && name !== cur) talkDOM.send(`status post: /api/fs/op?op=rename&path=${enc(rp)}&name=${enc(name)} apply: text`);
     },
     'fs-delete:': () => {
@@ -75,7 +75,7 @@
       const w = $(`#${id}`), ta = w && $('.wb-doc-edit', w);
       if (!w?.dataset.realpath || !ta) return;
       const res = await fetch(`/api/fs/op?op=write&path=${enc(w.dataset.realpath)}`, { method: 'POST', body: ta.value });
-      if (!res.ok) { alert(await res.text()); return; }
+      if (!res.ok) { await window.wbDialogs.alert(await res.text()); return; }
       setStatus(await res.text());
       const pre = Object.assign(document.createElement('pre'), { className: 'wb-doc-view', textContent: ta.value });
       pre.setAttribute('receiver', `live-${id}`);
@@ -83,7 +83,7 @@
       const trig = res.headers.get('X-TalkDOM-Trigger');
       if (trig) talkDOM.send(trig);
     },
-    'last-msg:': () => alert($('[receiver="status"]')?.textContent || 'Webbench 3.1 ready.')
+    'last-msg:': () => window.wbDialogs.alert($('[receiver="status"]')?.textContent || 'Webbench 3.1 ready.')
   });
 
   /* ---------- Interactive PTY Terminal Stream & Keystroke Bridge ---------- */

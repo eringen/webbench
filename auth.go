@@ -648,6 +648,7 @@ func isPublicLoginAsset(path string) bool {
 	switch path {
 	case "/webbench.css",
 		"/ui/wb-csrf.js",
+		"/ui/wb-theme.js",
 		"/ui/webbench-ui.css",
 		"/ui/webbench-ui.js",
 		"/vendor-assets/talkdom.min.js",

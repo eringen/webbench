@@ -65,8 +65,8 @@
 
 .wb-bevelbox-title {
   display: inline-block;
-  background: var(--wb-blue);
-  color: var(--wb-white);
+  background: var(--wb-fill);
+  color: var(--wb-fill-text);
   padding: 1px 6px;
   margin-bottom: 8px;
   border-top: 1px solid var(--wb-white);
@@ -90,18 +90,18 @@
 
 .wb-tab-btn {
   background: var(--wb-gray);
-  color: var(--wb-black);
+  color: var(--wb-text);
   padding: 3px 12px 2px;
   border-top: 1px solid var(--wb-white);
   border-left: 1px solid var(--wb-white);
   border-right: 1px solid var(--wb-black);
   border-bottom: 1px solid var(--wb-black);
-  cursor: pointer;
+  cursor: var(--wb-arrow-cursor), pointer;
 }
 
 .wb-tab-btn.active {
-  background: var(--wb-blue);
-  color: var(--wb-white);
+  background: var(--wb-fill);
+  color: var(--wb-fill-text);
   padding-bottom: 4px;
   margin-bottom: -1px;
   border-bottom-color: var(--wb-blue);
@@ -135,19 +135,19 @@
 .wb-string {
   width: 100%;
   background: var(--wb-gray);
-  color: var(--wb-black);
+  color: var(--wb-text);
   padding: 2px 6px;
   border-top: 1px solid var(--wb-black);
   border-left: 1px solid var(--wb-black);
   border-right: 1px solid var(--wb-white);
   border-bottom: 1px solid var(--wb-white);
   outline: none;
-  caret-color: var(--wb-blue);
+  caret-color: var(--wb-accent);
   user-select: text;
 }
 
 .wb-string:focus {
-  background: var(--wb-white);
+  background: var(--wb-field);
 }
 
 /* ---------- GadTools Cycle Gadget (Signature Amiga ↻ Cycle Button!) ---------- */
@@ -158,18 +158,18 @@
   height: 24px;
   padding: 0;
   background: var(--wb-gray);
-  color: var(--wb-black);
+  color: var(--wb-text);
   border-top: 1px solid var(--wb-white);
   border-left: 1px solid var(--wb-white);
   border-right: 1px solid var(--wb-black);
   border-bottom: 1px solid var(--wb-black);
-  outline: 1px solid var(--wb-black);
-  cursor: pointer;
+  outline: 1px solid var(--wb-text);
+  cursor: var(--wb-arrow-cursor), pointer;
 }
 
 .wb-cycle:active {
-  background: var(--wb-blue);
-  color: var(--wb-white);
+  background: var(--wb-fill);
+  color: var(--wb-fill-text);
   border-top-color: var(--wb-black);
   border-left-color: var(--wb-black);
   border-right-color: var(--wb-white);
@@ -207,10 +207,10 @@
   align-items: center;
   gap: 8px;
   background: transparent;
-  color: var(--wb-black);
+  color: var(--wb-text);
   border: 0;
   padding: 2px 0;
-  cursor: pointer;
+  cursor: var(--wb-arrow-cursor), pointer;
   text-align: left;
 }
 
@@ -229,8 +229,8 @@
 }
 
 .wb-checkbox-btn.checked .wb-checkbox-box {
-  background: var(--wb-blue);
-  color: var(--wb-white);
+  background: var(--wb-fill);
+  color: var(--wb-fill-text);
 }
 
 /* ---------- GadTools MX (Mutual Exclude / Radio) Gadget ---------- */
@@ -245,10 +245,10 @@
   align-items: center;
   gap: 8px;
   background: transparent;
-  color: var(--wb-black);
+  color: var(--wb-text);
   border: 0;
   padding: 1px 0;
-  cursor: pointer;
+  cursor: var(--wb-arrow-cursor), pointer;
   text-align: left;
 }
 
@@ -265,7 +265,7 @@
 }
 
 .wb-mx-item.selected .wb-mx-dot {
-  background: var(--wb-blue);
+  background: var(--wb-fill);
   border-top-color: var(--wb-black);
   border-left-color: var(--wb-black);
   border-right-color: var(--wb-white);
@@ -276,7 +276,7 @@
   content: '';
   position: absolute;
   inset: 3px;
-  background: var(--wb-white);
+  background: var(--wb-field);
 }
 
 /* ---------- GadTools Proportional Slider & Dithered Gauge ---------- */
@@ -301,7 +301,7 @@
   border-left: 1px solid var(--wb-black);
   border-right: 1px solid var(--wb-white);
   border-bottom: 1px solid var(--wb-white);
-  cursor: pointer;
+  cursor: var(--wb-arrow-cursor), pointer;
 }
 
 .wb-slider::-webkit-slider-thumb {
@@ -309,7 +309,7 @@
   appearance: none;
   width: 22px;
   height: 14px;
-  background: var(--wb-blue);
+  background: var(--wb-fill);
   border-top: 1px solid var(--wb-white);
   border-left: 1px solid var(--wb-white);
   border-right: 1px solid var(--wb-black);
@@ -337,7 +337,7 @@
 
 .wb-gauge-fill {
   height: 100%;
-  background: var(--wb-blue);
+  background: var(--wb-fill);
   border-right: 1px solid var(--wb-black);
 }
 
@@ -347,8 +347,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--wb-black);
-  background: rgba(255, 255, 255, 0.72);
+  color: var(--wb-text);
+  background: var(--wb-veil);
   width: fit-content;
   margin: auto;
   padding: 0 4px;
@@ -358,7 +358,7 @@
 .wb-readout {
   padding: 3px 8px;
   background: var(--wb-gray);
-  color: var(--wb-black);
+  color: var(--wb-text);
   border-top: 1px solid var(--wb-black);
   border-left: 1px solid var(--wb-black);
   border-right: 1px solid var(--wb-white);
@@ -367,14 +367,14 @@
 }
 
 .wb-readout-white {
-  background: var(--wb-white);
+  background: var(--wb-field);
 }
 
 /* ---------- GadTools Listview ---------- */
 .wb-listview {
   max-height: 150px;
   overflow-y: auto;
-  background: var(--wb-white);
+  background: var(--wb-field);
   border-top: 1px solid var(--wb-black);
   border-left: 1px solid var(--wb-black);
   border-right: 1px solid var(--wb-white);
@@ -384,8 +384,143 @@
 /* ---------- Intuition System Alert Banner ---------- */
 .wb-sysalert {
   padding: 8px 10px;
-  background: var(--wb-black);
-  color: var(--wb-white);
+  background: var(--wb-ink);
+  color: var(--wb-fill-text);
   border: 2px solid var(--wb-blue);
-  outline: 1px solid var(--wb-black);
+  outline: 1px solid var(--wb-text);
 }
+
+/* ---------- Intuition EasyRequest / GetString Requesters (system dialogs) ---------- */
+.wb-ereq-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 9800;
+  background: transparent;
+  cursor: var(--wb-arrow-cursor), default;
+}
+
+.wb-ereq {
+  position: absolute;
+  min-width: 300px;
+  max-width: min(640px, calc(100vw - 16px));
+  display: flex;
+  flex-direction: column;
+  background: var(--wb-gray);
+  color: var(--wb-text);
+  border-top: 2px solid var(--wb-white);
+  border-left: 2px solid var(--wb-white);
+  border-right: 2px solid var(--wb-black);
+  border-bottom: 2px solid var(--wb-black);
+  outline: 1px solid var(--wb-text);
+}
+
+.wb-ereq-titlebar {
+  height: 22px;
+  display: flex;
+  align-items: stretch;
+  background: var(--wb-fill);
+  border-bottom: 1px solid var(--wb-black);
+  cursor: var(--wb-arrow-cursor), move;
+}
+
+.wb-ereq-drag {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+}
+
+.wb-ereq-title {
+  color: var(--wb-text);
+  white-space: nowrap;
+}
+
+.wb-ereq-titlebar .wb-gadget {
+  background: var(--wb-fill);
+  cursor: var(--wb-arrow-cursor), default;
+}
+
+.wb-ereq-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 8px 6px;
+}
+
+/* EasyRequest body text sits in a recessed frame (Format Request style) */
+.wb-ereq-text {
+  margin: 0;
+  padding: 10px 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+  box-shadow: inset 1px 1px 0 var(--wb-white), inset -1px -1px 0 var(--wb-black);
+}
+
+/* GetString prompt line is centered with no frame (Execute a File style) */
+.wb-ereq.is-input .wb-ereq-text {
+  padding: 2px 0 0;
+  text-align: center;
+  border: 0;
+  box-shadow: none;
+}
+
+.wb-ereq-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wb-ereq-field > span:first-child {
+  white-space: nowrap;
+}
+
+.wb-ereq-field .wb-string-wrap {
+  flex: 1;
+  min-width: 260px;
+}
+
+.wb-ereq-gadgets {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 8px 8px;
+}
+
+.wb-ereq-gadgets:has(> :only-child) {
+  justify-content: center;
+}
+
+.wb-ereq-gadgets .wb-btn {
+  min-width: 76px;
+}
+
+.wb-ereq-gadgets .wb-btn:focus-visible {
+  outline: 1px dotted var(--wb-text);
+  outline-offset: -4px;
+}
+
+:root { --wb-arrow-cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22'><path d='M1 1v15l4-4 4 8 3-2-5-8h8z' fill='%23cf5848' stroke='%23151119'/><path d='M1 1v15l4-4 4 8 3-2-5-8h8z' fill='none' stroke='white' stroke-width='.6' transform='translate(-.6,-.6)'/></svg>") 1 1; }
+
+:root { --wb-text-cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22'><path d='M4 2h4l2 2 2-2h4v2h-4v12h4v2h-4l-2-2-2 2H4v-2h4V4H4z' fill='%23cf5848' stroke='%23151119'/><path d='M4 2h4l2 2 2-2h4v2h-4v12h4v2h-4l-2-2-2 2H4v-2h4V4H4z' fill='none' stroke='white' stroke-width='.6' transform='translate(-.6,-.6)'/></svg>") 10 10; }
+
+:root { --wb-nwse-resize-cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22'><path d='M2 2h8L8 5l7 7 3-3v9h-9l3-3-7-7-3 3z' fill='%23cf5848' stroke='%23151119'/><path d='M2 2h8L8 5l7 7 3-3v9h-9l3-3-7-7-3 3z' fill='none' stroke='white' stroke-width='.6' transform='translate(-.6,-.6)'/></svg>") 10 10; }
+
+html, body { cursor: var(--wb-arrow-cursor), default; }
+input, textarea { cursor: var(--wb-text-cursor), text; }
+dialog.wb-ereq {
+  position: fixed;
+  padding: 0;
+  margin: auto;
+  min-width: min(300px, 90vw);
+  font: inherit;
+}
+dialog.wb-ereq::backdrop { background: transparent; cursor: var(--wb-arrow-cursor), default; }
+.wb-ereq .wb-ereq-titlebar { cursor: var(--wb-arrow-cursor), default; }
+.wb-depth-mark { padding: 0 4px; border-left: 1px solid var(--wb-black); }
+.wb-ereq-field .wb-string-wrap { min-width: 0; }

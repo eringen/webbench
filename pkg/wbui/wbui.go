@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"html"
 	"net/http"
-	"sync/atomic"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 var winSeq uint64
@@ -425,16 +425,16 @@ func EasyRequest(key, title string, width, height int, content Node) Node {
 func ClockWidget() Node {
 	return Raw(`<div class="wb-clock-wrap" data-clock-root>` +
 		`<svg class="wb-clock-face" viewBox="0 0 100 100" shape-rendering="crispEdges">` +
-		`<rect x="4" y="4" width="92" height="92" fill="#fff" stroke="#000" stroke-width="2"/>` +
-		`<rect x="8" y="8" width="84" height="84" fill="#aaa" stroke="#000" stroke-width="1"/>` +
-		`<line x1="50" y1="10" x2="50" y2="16" stroke="#000" stroke-width="2"/>` +
-		`<line x1="50" y1="84" x2="50" y2="90" stroke="#000" stroke-width="2"/>` +
-		`<line x1="10" y1="50" x2="16" y2="50" stroke="#000" stroke-width="2"/>` +
-		`<line x1="84" y1="50" x2="90" y2="50" stroke="#000" stroke-width="2"/>` +
-		`<line class="clk-h" x1="50" y1="50" x2="50" y2="28" stroke="#000" stroke-width="3"/>` +
-		`<line class="clk-m" x1="50" y1="50" x2="50" y2="18" stroke="#000" stroke-width="2"/>` +
-		`<line class="clk-s" x1="50" y1="50" x2="50" y2="16" stroke="#68b" stroke-width="1"/>` +
-		`<rect x="48" y="48" width="4" height="4" fill="#000"/>` +
+		`<rect x="4" y="4" width="92" height="92" style="fill:var(--wb-ico-w);stroke:var(--wb-ico-k)" stroke-width="2"/>` +
+		`<rect x="8" y="8" width="84" height="84" style="fill:var(--wb-ico-g);stroke:var(--wb-ico-k)" stroke-width="1"/>` +
+		`<line x1="50" y1="10" x2="50" y2="16" style="stroke:var(--wb-ico-k)" stroke-width="2"/>` +
+		`<line x1="50" y1="84" x2="50" y2="90" style="stroke:var(--wb-ico-k)" stroke-width="2"/>` +
+		`<line x1="10" y1="50" x2="16" y2="50" style="stroke:var(--wb-ico-k)" stroke-width="2"/>` +
+		`<line x1="84" y1="50" x2="90" y2="50" style="stroke:var(--wb-ico-k)" stroke-width="2"/>` +
+		`<line class="clk-h" x1="50" y1="50" x2="50" y2="28" style="stroke:var(--wb-ico-k)" stroke-width="3"/>` +
+		`<line class="clk-m" x1="50" y1="50" x2="50" y2="18" style="stroke:var(--wb-ico-k)" stroke-width="2"/>` +
+		`<line class="clk-s" x1="50" y1="50" x2="50" y2="16" style="stroke:var(--wb-ico-b)" stroke-width="1"/>` +
+		`<rect x="48" y="48" width="4" height="4" style="fill:var(--wb-ico-k)"/>` +
 		`</svg>` +
 		`<div class="wb-clock-digital" data-clock-digital>00:00:00</div>` +
 		`</div>`)
