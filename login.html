@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="wb-csrf" content="__WB_CSRF_TOKEN__">
+  <title>Webbench 3.1 - System Login</title>
+  <link rel="preload" href="fonts/TopazPlus_a1200_v1.0.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="webbench.css">
+  <link rel="stylesheet" href="ui/webbench-ui.css">
+  <script src="ui/wb-csrf.js"></script>
+  <script src="vendor-assets/talkdom.min.js"></script>
+</head>
+<body class="wb-body">
+
+  <header class="wb-topbar" role="banner">
+    <div class="wb-menubar">
+      <span class="wb-menu-trigger">Webbench 3.1</span>
+    </div>
+    <div class="wb-screen-title">System Authentication Required</div>
+  </header>
+
+  <div class="wb-screen wb-login-screen">
+    <article class="wb-window active wb-login-win" aria-label="Webbench System Login">
+      <header class="wb-win-titlebar">
+        <div class="wb-win-drag">
+          <span class="wb-win-title">System Request: Authenticate</span>
+          <span class="wb-win-stripes" aria-hidden="true"></span>
+        </div>
+      </header>
+      <div class="wb-win-frame">
+        <div class="wb-win-leftborder"></div>
+        <div class="wb-win-main">
+          <div class="wb-win-subbar">
+            <span class="wb-subbar-info">Enter host system credentials to unlock Webbench</span>
+          </div>
+          <div class="wb-win-body">
+            <form id="login-form" class="wb-vbox" autocomplete="on">
+              <input type="hidden" name="csrf_token" value="__WB_CSRF_TOKEN__">
+              <section class="wb-bevelbox">
+                <div class="wb-bevelbox-title">Host OS Login</div>
+                <div class="wb-vbox">
+                  <div class="wb-info-top">
+                    <div class="wb-info-iconbox" aria-hidden="true">
+                      <svg width="56" height="38" viewBox="0 0 28 19" shape-rendering="crispEdges">
+                        <rect x="8" y="2" width="12" height="7" fill="#000"/>
+                        <rect x="9" y="3" width="10" height="5" fill="#fff"/>
+                        <rect x="11" y="4" width="6" height="4" fill="#aaa"/>
+                        <rect x="5" y="8" width="18" height="10" fill="#000"/>
+                        <rect x="6" y="9" width="16" height="8" fill="#68b"/>
+                        <rect x="13" y="11" width="2" height="4" fill="#fff"/>
+                      </svg>
+                    </div>
+                    <div class="wb-vbox wb-grow">
+                      <div class="wb-field">
+                        <label class="wb-field-label" for="wb-user">Username</label>
+                        <div class="wb-string-wrap">
+                          <input class="wb-string" id="wb-user" name="username" autocomplete="username" autofocus required>
+                        </div>
+                      </div>
+                      <div class="wb-field">
+                        <label class="wb-field-label" for="wb-pass">Password</label>
+                        <div class="wb-string-wrap">
+                          <input class="wb-string" id="wb-pass" name="password" type="password" autocomplete="current-password" required>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <div receiver="login-status">
+                <div class="wb-readout">Access to desktop, files, and shell is locked until verified by the host OS.</div>
+              </div>
+
+              <div class="wb-req-actions">
+                <button type="button" class="wb-btn" sender="login-status ui-submit: login-form to: /api/auth/login">Login</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+      <footer class="wb-win-bottombar">
+        <div class="wb-hscroll-track" aria-hidden="true"><div class="wb-hscroll-knob"></div></div>
+      </footer>
+    </article>
+  </div>
+
+  <script src="ui/webbench-ui.js"></script>
+</body>
+</html>
