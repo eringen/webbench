@@ -4,6 +4,10 @@ An Amiga-inspired desktop for your browser, backed by your real macOS or Linux m
 
 Webbench ships as a **single executable** containing the desktop frontend, Topaz fonts, talkDOM, UI components, and a platform-specific fish shell. No separate frontend build, CDN access, or fish installation is needed to use the desktop.
 
+![Webbench desktop with a sample home drawer and the embedded fish terminal](docs/screenshots/desktop.png)
+
+*The desktop running on macOS with sample folders and an interactive fish terminal.*
+
 ## What you can do
 
 - **Explore your machine.** Open mounted drives, your home drawer, and registered apps from the desktop.
@@ -13,6 +17,18 @@ Webbench ships as a **single executable** containing the desktop frontend, Topaz
 - **Build desktop tools.** Compose windows, forms, tabs, buttons, and other GadTools-inspired controls with `pkg/wbui`. The GadTools Gallery demonstrates the components.
 
 File operations and terminal commands affect the host machine directly. Webbench is a remote administration interface, not an emulated filesystem or sandbox.
+
+## Screenshots
+
+The **GadTools Gallery** demonstrates the Go SDK's controls alongside **SysMonitor**, which displays live memory and disk usage.
+
+![GadTools Gallery form controls alongside SysMonitor's live resource gauges](docs/screenshots/apps.png)
+
+The **login screen** gates access to the desktop and host operations.
+
+![Webbench login screen with OS username and password fields](docs/screenshots/login.png)
+
+Screenshots were captured from the running application using a temporary local preview session and sample workspace. Resource readings come from the capture machine.
 
 ## Quick start
 
