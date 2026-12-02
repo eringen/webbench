@@ -14,9 +14,42 @@ Webbench ships as a **single executable** containing the desktop frontend, Topaz
 - **Work with real files.** Create, rename, duplicate, edit, and delete files and folders. MultiView displays text and binary previews; watched directories refresh when files change outside Webbench.
 - **Use a real terminal.** The embedded fish shell runs in a PTY with interactive programs, completion, command history, keyboard shortcuts, and streamed terminal output.
 - **Monitor the host.** See live memory usage in the desktop bar and open the included SysMonitor app.
+- **Unpack archives.** Browse archive contents and extract files into a selected drawer with Unpacker.
+- **Manage Docker.** Use WBDocker to inspect containers, resource usage, and image sizes, start or stop containers, remove images, and prune unused resources.
 - **Build desktop tools.** Compose windows, forms, tabs, buttons, and other GadTools-inspired controls with `pkg/wbui`. The GadTools Gallery demonstrates the components.
 
 File operations and terminal commands affect the host machine directly. Webbench is a remote administration interface, not an emulated filesystem or sandbox.
+
+## Included apps
+
+Double-click the **Apps** drawer on the desktop, then double-click an app to open it. Apps use Webbench's shared Amiga-inspired windows and controls.
+
+| App | Purpose |
+| --- | --- |
+| **Unpacker** | Preview and extract TAR, ZIP, GZ, TAR.GZ, and TGZ archives. |
+| **WBDocker** | Manage containers and images across configured Docker contexts. |
+| **SysMonitor** | View host information, live memory usage, and mounted-volume capacity. |
+| **GadTools Gallery** | Explore the shared UI components and Go SDK controls. |
+
+### Unpacker
+
+Choose **Browse archives…** to select a host archive through the shared file browser and preview its entries. Choose **Choose drawer…** to select the destination, then **Extract**. Extraction creates a new subdirectory inside that drawer and displays its path on completion. A plain GZ archive produces a single decompressed file.
+
+Unpacker supports regular files and directories, with limits of 10,000 entries and 512 MiB of extracted file data. Archive paths are validated, and a failed extraction removes its partially created output directory.
+
+### WBDocker
+
+WBDocker discovers the Docker contexts configured for the account running Webbench. Select a context under **Docker agents** to inspect its daemon.
+
+- **Containers** lists running and stopped containers, their status, CPU percentage, RAM used and limit, RAM percentage, and disk size. **Start** and **Stop** control individual containers.
+- **Disk** shows the container's writable layer size, followed by the combined image and writable layer size in parentheses. Mounted volumes have separate storage usage.
+- **Images** lists image names, IDs, and individual image sizes, with a **Remove** button for each image.
+- **Refresh** updates the lists and resource readings. Stopped containers display a dash for CPU and RAM usage.
+- **Prune** removes stopped containers, unused networks, dangling images, and unused build cache in the selected context.
+
+Stopping containers, removing images, and pruning use Webbench's system confirmation requesters.
+
+The Docker executable must be available on the Webbench process's `PATH`, and its account must have access to the selected daemon. If the executable is missing, the app displays **docker not installed**. Connection failures and unavailable resource statistics appear inside the app.
 
 ## Screenshots
 
