@@ -20,6 +20,7 @@
     /* ---------- Intuition Window & Menu Primitives ---------- */
     'wb-menu:': (el, name) => $$('.wb-menu', el).forEach((m) =>
       m.classList.toggle('open', name !== 'none' && m.dataset.menu === name && !m.classList.contains('open'))),
+    'wb-redirect:': (_el, target) => { window.location.replace(target || '/'); },
     'wb-toggle:': (el, cls) => el.classList.toggle(cls),
     'wb-close:': (_el, id) => $(`#${id}`)?.remove(),
     'wb-close-active:': () => $('.wb-window.active')?.remove(),
@@ -94,6 +95,15 @@
   document.addEventListener('dblclick', (e) => {
     const el = e.target.closest('[dblsender]');
     if (el) talkDOM.send(el.getAttribute('dblsender'));
+  });
+
+  document.addEventListener('submit', (e) => e.preventDefault());
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('form .wb-string')) {
+      const btn = e.target.form?.querySelector('[sender*="ui-submit:"]');
+      if (btn) { e.preventDefault(); btn.click(); }
+    }
   });
 
   document.addEventListener('input', (e) => {

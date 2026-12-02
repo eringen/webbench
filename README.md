@@ -9,17 +9,18 @@ A faithful **Amiga Webbench 3.1** (Kickstart 40.68 / Webbench 40.42) web desktop
 go build -o webbench .
 ./webbench
 
+# Serve over encrypted HTTPS (auto-generated ECDSA P-256 TLS cert, or pass -tls-cert / -tls-key)
+./webbench -https -addr 0.0.0.0:8443
+
 # Cross-compile single binary for NixOS x86_64
 GOOS=linux GOARCH=amd64 go build -o webbench-linux-amd64 .
 ```
 
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Flags:
-
-```bash
-go run . -addr 127.0.0.1:8080 -fs filesystem.md -dir . -dotfiles=false
-```
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080) (or `https://...:8443` with `-https`) and sign in with your **host OS username and password**.
 
 ## Key Capabilities
+
+0. **Host OS Authentication Gate** — Without signing in, the desktop, `wb.js`, `filesystem.md`, shell, and file endpoints are completely blocked (`401 Unauthorized`). Credentials are verified directly against the host OS (macOS OpenDirectory/PAM via `dscl`/`su` over an ephemeral PTY, or Linux/NixOS PAM via `/run/wrappers/bin/su` / `/bin/su` — never passing passwords in process arguments), issuing an `HttpOnly; SameSite=Strict` 256-bit session cookie with CSRF origin validation, CSP headers, and brute-force rate limiting.
 
 1. **Live Memory on Top Webbench Bar** — Declaratively polls `/api/mem` (`poll: 3s`) to display live free and used RAM from `/proc/meminfo` (Linux/NixOS) or `sysctl hw.memsize` + `vm_stat` (macOS).
 2. **System Drives, Current User Drawer & SDK Apps Drawer** — Automatically mounts host drives, adds a `## Drawer: <username>` home drawer, and publishes registered SDK apps under `## Drawer: Apps` in [`filesystem.md`](./filesystem.md).

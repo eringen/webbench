@@ -146,7 +146,7 @@ func Tabs(id string, tabs ...Tab) Node {
 
 // Form wraps GadTools inputs so SubmitButton / ui-submit:to: can serialize them.
 func Form(id string, children ...Node) Node {
-	return Raw(fmt.Sprintf(`<form id="%s" class="wb-vbox" onsubmit="return false">%s</form>`,
+	return Raw(fmt.Sprintf(`<form id="%s" class="wb-vbox">%s</form>`,
 		esc(id), renderAll(children)))
 }
 

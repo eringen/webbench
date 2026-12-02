@@ -937,6 +937,24 @@ strong {
   color: #555555;
 }
 
+/* Centered Intuition Login Window */
+.wb-login-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wb-login-win {
+  position: relative;
+  width: 480px;
+  max-width: calc(100% - 24px);
+  min-height: 0;
+}
+
+.wb-login-win .wb-win-titlebar {
+  cursor: default;
+}
+
 .wb-clock-wrap {
   display: flex;
   flex-direction: column;

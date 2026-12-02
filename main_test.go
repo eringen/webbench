@@ -13,6 +13,22 @@ import (
 	"time"
 )
 
+func withTestAuth(t *testing.T, h http.Handler) http.Handler {
+	t.Helper()
+	u, err := user.Current()
+	if err != nil || u == nil {
+		u = &user.User{Username: "testuser", Uid: "1000", HomeDir: t.TempDir()}
+	}
+	sess, err := createAuthSession(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.AddCookie(&http.Cookie{Name: sessionCookieName, Value: sess.Token})
+		h.ServeHTTP(w, r)
+	})
+}
+
 func TestWebbenchBackendFeatures(t *testing.T) {
 	tmpDir := t.TempDir()
 	fsPath := filepath.Join(tmpDir, "filesystem.md")
@@ -21,7 +37,7 @@ func TestWebbenchBackendFeatures(t *testing.T) {
 		t.Fatal(err)
 	}
 	cwd, _ := os.Getwd()
-	handler := newHandler(fsPath, cwd)
+	handler := withTestAuth(t, newHandler(fsPath, cwd))
 
 	// 1. Test /api/rescan writes filesystem.md AND returns rendered wbui desktop icons
 	rec := httptest.NewRecorder()
@@ -255,7 +271,7 @@ func TestInteractivePTYShell(t *testing.T) {
 }
 
 func TestEmbeddedFrontend(t *testing.T) {
-	handler := newHandler(filepath.Join(t.TempDir(), "filesystem.md"), "")
+	handler := withTestAuth(t, newHandler(filepath.Join(t.TempDir(), "filesystem.md"), ""))
 	for _, path := range []string{"/", "/webbench.css", "/wb.js", "/ui/webbench-ui.css", "/ui/webbench-ui.js", "/vendor-assets/talkdom.min.js", "/fonts/TopazPlus_a1200_v1.0.ttf", "/fonts/Topaz_a1200_v1.0.ttf"} {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

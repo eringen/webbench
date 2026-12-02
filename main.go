@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"embed"
 	"encoding/hex"
 	"flag"
@@ -52,9 +53,18 @@ var (
 	shellMu  sync.Mutex
 	shellCwd = map[string]string{}
 
+	authUserMu       sync.RWMutex
+	authenticatedUsr *user.User
+
 	projectRoot = mustGetwd()
 	appRegistry = buildAppRegistry()
 )
+
+func setAuthenticatedUser(u *user.User) {
+	authUserMu.Lock()
+	authenticatedUsr = u
+	authUserMu.Unlock()
+}
 
 func mustGetwd() string {
 	d, err := os.Getwd()
@@ -67,10 +77,16 @@ func mustGetwd() string {
 //go:embed index.html webbench.css wb.js ui fonts vendor-assets
 var frontendFiles embed.FS
 
+//go:embed login.html
+var loginHTML []byte
+
 func main() {
-	addr := flag.String("addr", "127.0.0.1:8080", "HTTP listen address")
+	addr := flag.String("addr", "127.0.0.1:8080", "HTTP/HTTPS listen address")
 	fsFile := flag.String("fs", "filesystem.md", "Path to structured filesystem.md")
 	staticDir := flag.String("dir", "", "Override embedded frontend with a static directory")
+	useHTTPS := flag.Bool("https", false, "Serve over HTTPS (auto-generates self-signed TLS cert if -tls-cert is unset)")
+	tlsCert := flag.String("tls-cert", "", "Path to TLS certificate PEM file")
+	tlsKey := flag.String("tls-key", "", "Path to TLS private key PEM file")
 	provisionOnly := flag.Bool("provision-fish", false, "Download/setup project-local portable fish in ./fish and exit")
 	flag.StringVar(&projectRoot, "project", projectRoot, "Project root directory holding ./fish/{runtime,config,data,cache}")
 	flag.BoolVar(&showDots, "dotfiles", false, "Include hidden dotfiles in drawers")
@@ -97,13 +113,41 @@ func main() {
 	}
 	lastWatchHash = computeWatchFingerprint()
 
-	mux := newHandler(*fsFile, *staticDir)
-	log.Printf("Webbench 3.1 listening on http://%s (serving %s)", *addr, *staticDir)
-	log.Fatal(http.ListenAndServe(*addr, mux))
+	handler := newHandler(*fsFile, *staticDir)
+	srv := &http.Server{
+		Addr:              *addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	if *useHTTPS || (*tlsCert != "" && *tlsKey != "") {
+		tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
+		if *tlsCert != "" && *tlsKey != "" {
+			log.Printf("Webbench 3.1 listening securely on https://%s", *addr)
+			srv.TLSConfig = tlsCfg
+			log.Fatal(srv.ListenAndServeTLS(*tlsCert, *tlsKey))
+		}
+		cert, err := generateSelfSignedTLS()
+		if err != nil {
+			log.Fatalf("failed to generate self-signed TLS cert: %v", err)
+		}
+		tlsCfg.Certificates = []tls.Certificate{cert}
+		srv.TLSConfig = tlsCfg
+		log.Printf("Webbench 3.1 listening securely on https://%s (self-signed TLS)", *addr)
+		ln, err := tls.Listen("tcp", *addr, tlsCfg)
+		if err != nil {
+			log.Fatal(err)
+		}
+		log.Fatal(srv.Serve(ln))
+	}
+
+	log.Printf("Webbench 3.1 listening on http://%s (authentication required)", *addr)
+	log.Fatal(srv.ListenAndServe())
 }
 
 func newHandler(fsFile, staticDir string) http.Handler {
 	mux := http.NewServeMux()
+	mountAuthEndpoints(mux, fsFile)
 	appRegistry.Mount(mux, "/api/apps")
 	mountUIEndpoints(mux, fsFile)
 	mountShellEndpoints(mux, fsFile)
@@ -261,7 +305,7 @@ func newHandler(fsFile, staticDir string) http.Handler {
 		fileServer.ServeHTTP(w, r)
 	})
 
-	return mux
+	return authGateMiddleware(mux, loginHTML)
 }
 
 func performFSOp(op, targetPath, name string, body []byte) (string, error) {
@@ -787,7 +831,14 @@ func writeDirEntries(b *strings.Builder, dirPath string, level int) {
 
 func detectUserDrawer() *Drive {
 	var uname, home string
-	if u, err := user.Current(); err == nil {
+	authUserMu.RLock()
+	au := authenticatedUsr
+	authUserMu.RUnlock()
+
+	if au != nil {
+		uname = au.Username
+		home = au.HomeDir
+	} else if u, err := user.Current(); err == nil {
 		uname = u.Username
 		home = u.HomeDir
 	}
