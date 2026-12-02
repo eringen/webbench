@@ -454,6 +454,7 @@ type App struct {
 	Height  int
 	Comment string
 	Render  func(r *http.Request) Node
+	Views   map[string]func(r *http.Request) Node
 	Actions map[string]ActionFunc
 }
 
@@ -524,6 +525,10 @@ func (reg *Registry) Mount(mux *http.ServeMux, prefix string) {
 		w.Header().Set("Cache-Control", "no-store")
 
 		if len(parts) == 1 {
+			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
 			if app.Render == nil {
 				_, _ = w.Write([]byte(""))
 				return
@@ -532,10 +537,21 @@ func (reg *Registry) Mount(mux *http.ServeMux, prefix string) {
 			return
 		}
 
-		actName := parts[1]
-		fn := app.Actions[actName]
+		subName := parts[1]
+		if viewFn := app.Views[subName]; viewFn != nil && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			if node := viewFn(r); node != nil {
+				_, _ = w.Write([]byte(node.Render()))
+			}
+			return
+		}
+
+		fn := app.Actions[subName]
 		if fn == nil {
 			http.NotFound(w, r)
+			return
+		}
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		_ = r.ParseForm()

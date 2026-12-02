@@ -97,8 +97,8 @@ func newSysMonitorApp() *wbui.App {
 				},
 			)
 		},
-		Actions: map[string]wbui.ActionFunc{
-			"live": func(w http.ResponseWriter, r *http.Request) wbui.Node {
+		Views: map[string]func(r *http.Request) wbui.Node{
+			"live": func(r *http.Request) wbui.Node {
 				return renderLiveResourceSnapshot()
 			},
 		},

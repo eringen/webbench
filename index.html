@@ -3,10 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="wb-csrf" content="__WB_CSRF_TOKEN__">
   <title>Webbench 3.1</title>
   <link rel="preload" href="fonts/TopazPlus_a1200_v1.0.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="webbench.css">
   <link rel="stylesheet" href="ui/webbench-ui.css">
+  <script src="ui/wb-csrf.js"></script>
   <script src="vendor-assets/talkdom.min.js"></script>
 </head>
 <body class="wb-body">
@@ -27,7 +29,7 @@
           <button type="button" role="menuitem" sender="desktop get: /api/desktop apply: inner; windows refresh: all; status text: Redrawn from filesystem.md; menubar wb-menu: none">
             <span>Redraw All</span>
           </button>
-          <button type="button" role="menuitem" sender="desktop get: /api/rescan apply: inner; windows refresh: all; membar get: /api/mem apply: text; status text: Rescanned host drives and user drawer; menubar wb-menu: none">
+          <button type="button" role="menuitem" sender="desktop post: /api/rescan apply: inner; windows refresh: all; membar get: /api/mem apply: text; status text: Rescanned host drives and user drawer; menubar wb-menu: none">
             <span>Update All</span>
           </button>
           <button type="button" role="menuitem" sender="windows last-msg: show; menubar wb-menu: none">

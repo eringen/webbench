@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"crypto/tls"
 	"embed"
 	"encoding/hex"
@@ -87,10 +86,17 @@ func main() {
 	useHTTPS := flag.Bool("https", false, "Serve over HTTPS (auto-generates self-signed TLS cert if -tls-cert is unset)")
 	tlsCert := flag.String("tls-cert", "", "Path to TLS certificate PEM file")
 	tlsKey := flag.String("tls-key", "", "Path to TLS private key PEM file")
+	trustedProxies := flag.String("trusted-proxies", "", "Comma-separated trusted reverse proxy IPs/CIDRs allowed to set X-Forwarded-Proto")
+	flag.StringVar(&allowedUsername, "allow-user", "", "Restrict login to a specific OS username (defaults to current process UID owner)")
+	flag.BoolVar(&allowRootService, "allow-root", false, "Explicitly permit running Webbench as root (UID 0)")
 	provisionOnly := flag.Bool("provision-fish", false, "Download/setup project-local portable fish in ./fish and exit")
 	flag.StringVar(&projectRoot, "project", projectRoot, "Project root directory holding ./fish/{runtime,config,data,cache}")
 	flag.BoolVar(&showDots, "dotfiles", false, "Include hidden dotfiles in drawers")
 	flag.Parse()
+
+	if err := configureTrustedProxies(*trustedProxies); err != nil {
+		log.Fatalf("security config error: %v", err)
+	}
 
 	fe, fishErr := ensureLocalFish(projectRoot)
 	if *provisionOnly {
@@ -99,6 +105,11 @@ func main() {
 		}
 		fmt.Printf("Portable fish provisioned:\n  binary : %s\n  config : %s\n  history: %s\n", fe.BinaryPath, fe.ConfigFile, fe.HistoryFile)
 		return
+	}
+
+	tlsEnabled := *useHTTPS || (*tlsCert != "" && *tlsKey != "")
+	if err := validateStartupSecurity(*addr, tlsEnabled); err != nil {
+		log.Fatalf("security check failed: %v", err)
 	}
 	if fishErr != nil {
 		log.Printf("warning: portable fish setup failed: %v", fishErr)
@@ -154,17 +165,30 @@ func newHandler(fsFile, staticDir string) http.Handler {
 
 	// Live top-bar memory readout (polled by talkDOM poll: 3s) + external filesystem change detector
 	mux.HandleFunc("/api/mem", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 		if checkExternalChanges() {
 			_ = syncFilesystemMD(fsFile)
 			w.Header().Set("X-TalkDOM-Trigger", refreshTrigger)
 		}
+		sess := sessionFromRequest(r)
+		ownerTok := ""
+		if sess != nil {
+			ownerTok = sess.Token
+		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write([]byte(readMemoryBarLine()))
+		_, _ = w.Write([]byte(readMemoryBarLine(ownerTok)))
 	})
 
-	// Rescan host drives + current user drawer, write filesystem.md, and return rendered desktop icons
+	// Rescan host drives + current user drawer (mutates filesystem.md -> requires POST)
 	mux.HandleFunc("/api/rescan", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 		if err := syncFilesystemMD(fsFile); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -182,6 +206,10 @@ func newHandler(fsFile, staticDir string) http.Handler {
 
 	// Stream deeper directory entries on demand as a structured filesystem.md fragment
 	mux.HandleFunc("/api/dir", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 		rawPath := r.URL.Query().Get("path")
 		if rawPath == "" {
 			http.Error(w, "missing path", http.StatusBadRequest)
@@ -202,6 +230,10 @@ func newHandler(fsFile, staticDir string) http.Handler {
 
 	// Stream file content (or Amiga MultiView hex preview for binaries) to talkDOM get:/apply:
 	mux.HandleFunc("/api/file", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 		rawPath := r.URL.Query().Get("path")
 		if rawPath == "" {
 			http.Error(w, "missing path", http.StatusBadRequest)
@@ -229,6 +261,11 @@ func newHandler(fsFile, staticDir string) http.Handler {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		sess := sessionFromRequest(r)
+		if sess == nil || sess.UID != strconv.Itoa(os.Geteuid()) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
 		op := r.URL.Query().Get("op")
 		targetPath := filepath.Clean(r.URL.Query().Get("path"))
 		name := strings.TrimSpace(r.URL.Query().Get("name"))
@@ -252,52 +289,20 @@ func newHandler(fsFile, staticDir string) http.Handler {
 		_, _ = w.Write([]byte(msg))
 	})
 
-	// Real host shell session per CLI window
-	mux.HandleFunc("/api/shell", func(w http.ResponseWriter, r *http.Request) {
-		id := r.URL.Query().Get("id")
-		if id == "" {
-			id = "default"
-		}
-		cmdStr := r.URL.Query().Get("cmd")
-		if cmdStr == "" && r.Method == http.MethodPost {
-			b, _ := io.ReadAll(io.LimitReader(r.Body, 64*1024))
-			cmdStr = string(b)
-		}
-
-		cwd := getShellCwd(id)
-		if strings.TrimSpace(cmdStr) == "" {
-			w.Header().Set("X-TalkDOM-Trigger", fmt.Sprintf("prompt-%s prompt: %s", id, url.QueryEscape(formatPrompt(cwd))))
-			_, _ = w.Write([]byte(""))
-			return
-		}
-
-		oldPrompt := formatPrompt(cwd)
-		output, newCwd := execRealShell(cwd, cmdStr)
-		setShellCwd(id, newCwd)
-		watchDir(newCwd)
-
-		_ = syncFilesystemMD(fsFile)
-		markFingerprintCurrent()
-
-		trigger := fmt.Sprintf("prompt-%s prompt: %s; %s", id, url.QueryEscape(formatPrompt(newCwd)), refreshTrigger)
-		w.Header().Set("X-TalkDOM-Trigger", trigger)
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-
-		htmlOut := fmt.Sprintf("<span class=\"wb-sh-cmd\">%s %s</span>\n%s",
-			htmlEscape(oldPrompt), htmlEscape(cmdStr), htmlEscape(output))
-		if output != "" && !strings.HasSuffix(output, "\n") {
-			htmlOut += "\n"
-		}
-		_, _ = w.Write([]byte(htmlOut))
-	})
-
-	// Serve filesystem.md without caching so talkDOM reloads always see fresh state
+	// Serve filesystem.md and embedded/static assets without caching
 	fileServer := http.FileServer(http.FS(frontendFiles))
+	desktopIndex, _ := frontendFiles.ReadFile("index.html")
 	if staticDir != "" {
 		fileServer = http.FileServer(http.Dir(staticDir))
+		if b, err := os.ReadFile(filepath.Join(staticDir, "index.html")); err == nil {
+			desktopIndex = b
+		}
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 		if r.URL.Path == "/filesystem.md" {
 			serveNoCacheFile(w, r, fsFile, "text/markdown; charset=utf-8")
 			return
@@ -305,7 +310,7 @@ func newHandler(fsFile, staticDir string) http.Handler {
 		fileServer.ServeHTTP(w, r)
 	})
 
-	return authGateMiddleware(mux, loginHTML)
+	return authGateMiddleware(mux, loginHTML, desktopIndex)
 }
 
 func performFSOp(op, targetPath, name string, body []byte) (string, error) {
@@ -489,42 +494,6 @@ func userShellBinary() string {
 	return "fish"
 }
 
-func execRealShell(cwd, userCmd string) (string, string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	fe, err := ensureLocalFish(projectRoot)
-	if err != nil {
-		return fmt.Sprintf("[Portable fish error: %v]", err), cwd
-	}
-
-	const marker = "__WB_PWD_MARKER__"
-	wrapped := fmt.Sprintf("%s\nset __wb_rc $status\nprintf '\\n%s%%s' \"$PWD\"\nexit $__wb_rc", userCmd, marker)
-
-	cmd := exec.CommandContext(ctx, fe.BinaryPath, "-c", wrapped)
-	cmd.Dir = cwd
-	cmd.Env = buildIsolatedFishEnv(fe)
-
-	outBytes, err := cmd.CombinedOutput()
-	raw := string(outBytes)
-
-	newCwd := cwd
-	if idx := strings.LastIndex(raw, marker); idx >= 0 {
-		candidate := strings.TrimSpace(raw[idx+len(marker):])
-		if candidate != "" && filepath.IsAbs(candidate) {
-			newCwd = candidate
-		}
-		raw = strings.TrimSuffix(raw[:idx], "\n")
-	}
-
-	if ctx.Err() == context.DeadlineExceeded {
-		raw += "\n[Command timed out after 30s]"
-	} else if err != nil && strings.TrimSpace(raw) == "" {
-		raw = err.Error()
-	}
-	return raw, newCwd
-}
-
 func watchDir(dir string) {
 	if dir == "" {
 		return
@@ -630,19 +599,25 @@ func syncFilesystemMD(destPath string) error {
 	return os.Rename(tmp, destPath)
 }
 
-func readMemoryBarLine() string {
+func readMemoryBarLine(ownerToken string) string {
 	freeB, usedB, totalB := readSystemMemoryBytes()
-	sh := activeShellLabel()
+	sh := activeShellLabel(ownerToken)
 	if totalB > 0 {
 		return fmt.Sprintf("Webbench 3.1 [%s]   %s free mem   %s in use", sh, formatComma(freeB), formatComma(usedB))
 	}
 	return "Webbench 3.1   Memory unavailable"
 }
 
-func activeShellLabel() string {
+func activeShellLabel(ownerToken string) string {
+	if ownerToken == "" {
+		return "fish"
+	}
 	ptySessionsMu.Lock()
 	defer ptySessionsMu.Unlock()
 	for _, s := range ptySessions {
+		if s.OwnerToken != ownerToken {
+			continue
+		}
 		s.mu.Lock()
 		alive, sh, fg := s.alive, s.shellName, s.fgComm
 		s.mu.Unlock()

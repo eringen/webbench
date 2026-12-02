@@ -358,8 +358,19 @@ func formatVolumeSubbar(tree *FSTree, n *FSNode) string {
 }
 
 func mountUIEndpoints(mux *http.ServeMux, fsFile string) {
+	requireGet := func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return false
+		}
+		return true
+	}
+
 	// Desktop root icons rendered from filesystem.md via pkg/wbui
 	mux.HandleFunc("/api/desktop", func(w http.ResponseWriter, r *http.Request) {
+		if !requireGet(w, r) {
+			return
+		}
 		tree := loadFilesystemTree(fsFile)
 		var out strings.Builder
 		for _, root := range tree.Roots {
@@ -372,6 +383,9 @@ func mountUIEndpoints(mux *http.ServeMux, fsFile string) {
 
 	// Drawer interior partial (Icon / Name / Size modes + live refresh)
 	mux.HandleFunc("/api/drawer", func(w http.ResponseWriter, r *http.Request) {
+		if !requireGet(w, r) {
+			return
+		}
 		tree := loadFilesystemTree(fsFile)
 		p := r.URL.Query().Get("path")
 		mode := r.URL.Query().Get("mode")
@@ -387,6 +401,9 @@ func mountUIEndpoints(mux *http.ServeMux, fsFile string) {
 
 	// Open any Drive, Drawer, File, or SDK App window via pkg/wbui
 	mux.HandleFunc("/api/open", func(w http.ResponseWriter, r *http.Request) {
+		if !requireGet(w, r) {
+			return
+		}
 		tree := loadFilesystemTree(fsFile)
 		p := r.URL.Query().Get("path")
 		node := resolveNode(tree, p)
@@ -401,6 +418,9 @@ func mountUIEndpoints(mux *http.ServeMux, fsFile string) {
 
 	// Icon Information requester window via pkg/wbui
 	mux.HandleFunc("/api/info", func(w http.ResponseWriter, r *http.Request) {
+		if !requireGet(w, r) {
+			return
+		}
 		tree := loadFilesystemTree(fsFile)
 		node := resolveNode(tree, r.URL.Query().Get("path"))
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -414,6 +434,9 @@ func mountUIEndpoints(mux *http.ServeMux, fsFile string) {
 
 	// System windows (about, shell, clock, rawfs, app) via pkg/wbui
 	mux.HandleFunc("/api/win", func(w http.ResponseWriter, r *http.Request) {
+		if !requireGet(w, r) {
+			return
+		}
 		kind := r.URL.Query().Get("kind")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")

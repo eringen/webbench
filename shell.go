@@ -579,20 +579,24 @@ func clamp(v, lo, hi int) int {
 /* ---------- Persistent Interactive Fish PTY Session Manager ---------- */
 
 type ShellSession struct {
-	ID        string
-	mu        sync.Mutex
-	cmd       *exec.Cmd
-	master    *os.File
-	ttyName   string
-	screen    *TermScreen
-	shellName string
-	fgComm    string
-	fgPID     int
-	cwd       string
-	alive     bool
-	subs      map[chan struct{}]struct{}
-	fsFile    string
-	stopMonCh chan struct{}
+	ID         string
+	OwnerToken string
+	OwnerUID   string
+	OwnerUser  string
+	OwnerHome  string
+	mu         sync.Mutex
+	cmd        *exec.Cmd
+	master     *os.File
+	ttyName    string
+	screen     *TermScreen
+	shellName  string
+	fgComm     string
+	fgPID      int
+	cwd        string
+	alive      bool
+	subs       map[chan struct{}]struct{}
+	fsFile     string
+	stopMonCh  chan struct{}
 }
 
 type shellFrame struct {
@@ -608,77 +612,133 @@ var (
 	ptySessions   = map[string]*ShellSession{}
 )
 
-func getOrStartShellSession(id, initialDir, fsFile string) (*ShellSession, error) {
+func ptySessionKey(ownerToken, winID string) string {
+	return ownerToken + ":" + winID
+}
+
+func getOrStartShellSession(auth *AuthSession, id, initialDir, fsFile string) (*ShellSession, error) {
+	if auth == nil || auth.Token == "" {
+		return nil, fmt.Errorf("unauthenticated shell request")
+	}
+	if auth.UID != strconv.Itoa(os.Geteuid()) {
+		return nil, fmt.Errorf("session UID mismatch")
+	}
+
+	key := ptySessionKey(auth.Token, id)
 	ptySessionsMu.Lock()
 	defer ptySessionsMu.Unlock()
 
-	if s, ok := ptySessions[id]; ok {
+	if s, ok := ptySessions[key]; ok {
+		if s.OwnerToken != auth.Token || s.OwnerUID != auth.UID {
+			return nil, fmt.Errorf("forbidden terminal ownership mismatch")
+		}
 		return s, nil
 	}
 	if initialDir == "" || !fileExists(initialDir) {
-		initialDir = getShellCwd(id)
+		if auth.HomeDir != "" && fileExists(auth.HomeDir) {
+			initialDir = auth.HomeDir
+		} else {
+			initialDir = getShellCwd(key)
+		}
 	}
 	s := &ShellSession{
-		ID:     id,
-		cwd:    initialDir,
-		subs:   make(map[chan struct{}]struct{}),
-		fsFile: fsFile,
+		ID:         id,
+		OwnerToken: auth.Token,
+		OwnerUID:   auth.UID,
+		OwnerUser:  auth.Username,
+		OwnerHome:  auth.HomeDir,
+		cwd:        initialDir,
+		subs:       make(map[chan struct{}]struct{}),
+		fsFile:     fsFile,
 	}
 	if err := s.spawn(); err != nil {
 		return nil, err
 	}
-	ptySessions[id] = s
+	ptySessions[key] = s
 	return s, nil
 }
 
-func closeShellSession(id string) {
+func closeShellSession(ownerToken, id string) {
+	if ownerToken == "" {
+		return
+	}
+	key := ptySessionKey(ownerToken, id)
 	ptySessionsMu.Lock()
-	s := ptySessions[id]
-	delete(ptySessions, id)
+	s := ptySessions[key]
+	if s != nil && s.OwnerToken == ownerToken {
+		delete(ptySessions, key)
+	} else {
+		s = nil
+	}
 	ptySessionsMu.Unlock()
 	if s != nil {
 		s.kill()
 	}
 }
 
-func buildIsolatedFishEnv(fe *FishEnv) []string {
-	env := make([]string, 0, len(os.Environ())+6)
-	hasLang := false
-	origPath := os.Getenv("PATH")
-
-	for _, kv := range os.Environ() {
-		switch {
-		case strings.HasPrefix(kv, "TERM="),
-			strings.HasPrefix(kv, "SHELL="),
-			strings.HasPrefix(kv, "PATH="),
-			strings.HasPrefix(kv, "XDG_CONFIG_HOME="),
-			strings.HasPrefix(kv, "XDG_DATA_HOME="),
-			strings.HasPrefix(kv, "XDG_CACHE_HOME="),
-			strings.HasPrefix(kv, "fish_history="):
-			continue
-		case strings.HasPrefix(kv, "LANG="):
-			hasLang = true
+func closeShellSessionsForOwner(ownerToken string) {
+	if ownerToken == "" {
+		return
+	}
+	var owned []*ShellSession
+	ptySessionsMu.Lock()
+	for k, s := range ptySessions {
+		if s.OwnerToken == ownerToken {
+			owned = append(owned, s)
+			delete(ptySessions, k)
 		}
-		env = append(env, kv)
+	}
+	ptySessionsMu.Unlock()
+	for _, s := range owned {
+		s.kill()
+	}
+}
+
+// buildIsolatedFishEnv builds a clean, minimal environment for the child fish shell
+// without inheriting arbitrary secrets from the Webbench server's os.Environ() (Finding 1).
+func buildIsolatedFishEnv(fe *FishEnv, userName, homeDir string) []string {
+	if homeDir == "" {
+		homeDir, _ = os.UserHomeDir()
+	}
+	if userName == "" {
+		userName = "user"
 	}
 
-	pathVal := origPath
+	var pathParts []string
 	if strings.HasPrefix(fe.BinaryPath, fe.BinDir) {
-		pathVal = fe.BinDir + string(os.PathListSeparator) + origPath
+		pathParts = append(pathParts, fe.BinDir)
+	}
+	pathParts = append(pathParts,
+		"/run/wrappers/bin",
+		"/etc/profiles/per-user/"+userName+"/bin",
+		filepath.Join(homeDir, ".nix-profile", "bin"),
+		"/run/current-system/sw/bin",
+		"/nix/var/nix/profiles/default/bin",
+		"/opt/homebrew/bin",
+		"/usr/local/bin",
+		"/usr/bin",
+		"/bin",
+		"/usr/sbin",
+		"/sbin",
+	)
+
+	lang := "en_US.UTF-8"
+	if l := os.Getenv("LANG"); l != "" && len(l) < 64 && !strings.ContainsAny(l, "\r\n=") {
+		lang = l
 	}
 
-	env = append(env,
+	return []string{
+		"HOME=" + homeDir,
+		"USER=" + userName,
+		"LOGNAME=" + userName,
 		"TERM=xterm-256color",
-		"SHELL="+fe.BinaryPath,
-		"PATH="+pathVal,
-		"XDG_CONFIG_HOME="+fe.ConfigHome,
-		"XDG_DATA_HOME="+fe.DataHome,
-		"XDG_CACHE_HOME="+fe.CacheHome,
-	)
-	if !hasLang {
-		env = append(env, "LANG=en_US.UTF-8")
+		"LANG=" + lang,
+		"SHELL=" + fe.BinaryPath,
+		"PATH=" + strings.Join(pathParts, string(os.PathListSeparator)),
+		"XDG_CONFIG_HOME=" + fe.ConfigHome,
+		"XDG_DATA_HOME=" + fe.DataHome,
+		"XDG_CACHE_HOME=" + fe.CacheHome,
 	}
-	return env
 }
 
 func (s *ShellSession) spawn() error {
@@ -697,7 +757,7 @@ func (s *ShellSession) spawn() error {
 
 	cmd := exec.Command(fe.BinaryPath, "-i")
 	cmd.Dir = s.cwd
-	cmd.Env = buildIsolatedFishEnv(fe)
+	cmd.Env = buildIsolatedFishEnv(fe, s.OwnerUser, s.OwnerHome)
 	cmd.Stdin = slave
 	cmd.Stdout = slave
 	cmd.Stderr = slave
@@ -785,7 +845,7 @@ func (s *ShellSession) readLoop(master *os.File, cmd *exec.Cmd, stopCh chan stru
 			replies := s.screen.DrainReplies()
 			if s.screen.oscCwd != "" && s.screen.oscCwd != s.cwd {
 				s.cwd = s.screen.oscCwd
-				setShellCwd(s.ID, s.cwd)
+				setShellCwd(ptySessionKey(s.OwnerToken, s.ID), s.cwd)
 				watchDir(s.cwd)
 			}
 			if s.screen.oscPID > 0 {
@@ -871,7 +931,7 @@ func (s *ShellSession) refreshForegroundWith(master *os.File, ttyName string, ro
 	}
 	if cwd != "" && cwd != s.cwd {
 		s.cwd = cwd
-		setShellCwd(s.ID, cwd)
+		setShellCwd(ptySessionKey(s.OwnerToken, s.ID), cwd)
 		watchDir(cwd)
 		changed = true
 	}
@@ -944,6 +1004,15 @@ func shortenHome(p string) string {
 
 func mountShellEndpoints(mux *http.ServeMux, fsFile string) {
 	mux.HandleFunc("/api/shell/stream", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		auth := sessionFromRequest(r)
+		if auth == nil {
+			http.Error(w, "authentication required", http.StatusUnauthorized)
+			return
+		}
 		flusher, ok := w.(http.Flusher)
 		if !ok {
 			http.Error(w, "streaming unsupported", http.StatusInternalServerError)
@@ -952,9 +1021,9 @@ func mountShellEndpoints(mux *http.ServeMux, fsFile string) {
 		id := orDefault(r.URL.Query().Get("id"), "default")
 		dir := r.URL.Query().Get("dir")
 
-		sess, err := getOrStartShellSession(id, dir, fsFile)
+		sess, err := getOrStartShellSession(auth, id, dir, fsFile)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			http.Error(w, err.Error(), http.StatusForbidden)
 			return
 		}
 
@@ -963,6 +1032,9 @@ func mountShellEndpoints(mux *http.ServeMux, fsFile string) {
 		w.Header().Set("Connection", "keep-alive")
 
 		sendFrame := func() error {
+			if !isSessionValid(auth.Token) {
+				return fmt.Errorf("session expired")
+			}
 			data, _ := json.Marshal(sess.snapshot())
 			_, err := fmt.Fprintf(w, "data: %s\n\n", data)
 			if err == nil {
@@ -978,10 +1050,20 @@ func mountShellEndpoints(mux *http.ServeMux, fsFile string) {
 		ch := sess.subscribe()
 		defer sess.unsubscribe(ch)
 
+		expiryTick := time.NewTicker(2 * time.Second)
+		defer expiryTick.Stop()
+
 		for {
 			select {
 			case <-r.Context().Done():
 				return
+			case <-auth.Done():
+				// Session was logged out or reaped due to idle/max expiry (Finding 6)
+				return
+			case <-expiryTick.C:
+				if !isSessionValid(auth.Token) {
+					return
+				}
 			case <-ch:
 				time.Sleep(22 * time.Millisecond)
 				select {
@@ -1000,10 +1082,15 @@ func mountShellEndpoints(mux *http.ServeMux, fsFile string) {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		auth := sessionFromRequest(r)
+		if auth == nil {
+			http.Error(w, "authentication required", http.StatusUnauthorized)
+			return
+		}
 		id := orDefault(r.URL.Query().Get("id"), "default")
-		sess, err := getOrStartShellSession(id, "", fsFile)
+		sess, err := getOrStartShellSession(auth, id, "", fsFile)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			http.Error(w, err.Error(), http.StatusForbidden)
 			return
 		}
 		data, _ := io.ReadAll(io.LimitReader(r.Body, 64*1024))
@@ -1014,16 +1101,25 @@ func mountShellEndpoints(mux *http.ServeMux, fsFile string) {
 	})
 
 	mux.HandleFunc("/api/shell/action", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		auth := sessionFromRequest(r)
+		if auth == nil {
+			http.Error(w, "authentication required", http.StatusUnauthorized)
+			return
+		}
 		id := orDefault(r.URL.Query().Get("id"), "default")
 		op := r.URL.Query().Get("op")
 		if op == "close" {
-			closeShellSession(id)
+			closeShellSession(auth.Token, id)
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		sess, err := getOrStartShellSession(id, "", fsFile)
+		sess, err := getOrStartShellSession(auth, id, "", fsFile)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			http.Error(w, err.Error(), http.StatusForbidden)
 			return
 		}
 		switch op {

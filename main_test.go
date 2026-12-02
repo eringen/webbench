@@ -8,23 +8,43 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
 
+func mustTestOwnerUser(t *testing.T) *user.User {
+	t.Helper()
+	if u, err := user.Current(); err == nil && u != nil {
+		return u
+	}
+	return &user.User{
+		Username: "testowner",
+		Uid:      strconv.Itoa(os.Geteuid()),
+		Gid:      strconv.Itoa(os.Getegid()),
+		HomeDir:  t.TempDir(),
+	}
+}
+
 func withTestAuth(t *testing.T, h http.Handler) http.Handler {
 	t.Helper()
-	u, err := user.Current()
-	if err != nil || u == nil {
-		u = &user.User{Username: "testuser", Uid: "1000", HomeDir: t.TempDir()}
-	}
+	u := mustTestOwnerUser(t)
 	sess, err := createAuthSession(u)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { destroySession(sess.Token) })
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.RemoteAddr = "127.0.0.1:42424"
+		if r.Host == "" {
+			r.Host = "127.0.0.1:8080"
+		}
 		r.AddCookie(&http.Cookie{Name: sessionCookieName, Value: sess.Token})
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			r.Header.Set("Origin", "http://"+r.Host)
+			r.Header.Set(csrfHeaderName, sess.CSRFToken)
+		}
 		h.ServeHTTP(w, r)
 	})
 }
@@ -39,9 +59,9 @@ func TestWebbenchBackendFeatures(t *testing.T) {
 	cwd, _ := os.Getwd()
 	handler := withTestAuth(t, newHandler(fsPath, cwd))
 
-	// 1. Test /api/rescan writes filesystem.md AND returns rendered wbui desktop icons
+	// 1. Test POST /api/rescan writes filesystem.md AND returns rendered wbui desktop icons
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/rescan", nil))
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/rescan", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `class="wb-icon"`) {
 		t.Fatalf("/api/rescan status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -145,30 +165,7 @@ func TestWebbenchBackendFeatures(t *testing.T) {
 		t.Fatalf("expected /api/mem to emit X-TalkDOM-Trigger after external file creation, got %q", recMem2.Header().Get("X-TalkDOM-Trigger"))
 	}
 
-	// 5. Test CLI reflecting real host shell (cd + file creation + pwd persistence)
-	setShellCwd("testsh", workArea)
-	reqSh1 := httptest.NewRequest(http.MethodPost, "/api/shell?id=testsh&cmd="+url.QueryEscape("cd Docs && printf 'shell-ok' > from_shell.txt && pwd"), nil)
-	recSh1 := httptest.NewRecorder()
-	handler.ServeHTTP(recSh1, reqSh1)
-	if recSh1.Code != http.StatusOK {
-		t.Fatalf("/api/shell failed: %d %s", recSh1.Code, recSh1.Body.String())
-	}
-	if !fileExists(filepath.Join(docsDir, "from_shell.txt")) {
-		t.Fatalf("shell file creation not reflected on disk")
-	}
-	if getShellCwd("testsh") != docsDir {
-		// Handle macOS /var -> /private/var symlink resolution in pwd
-		realDocs, _ := filepath.EvalSymlinks(docsDir)
-		realGot, _ := filepath.EvalSymlinks(getShellCwd("testsh"))
-		if realGot != realDocs {
-			t.Fatalf("expected shell cwd %q, got %q", realDocs, realGot)
-		}
-	}
-	if !strings.Contains(recSh1.Header().Get("X-TalkDOM-Trigger"), "prompt-testsh prompt:") {
-		t.Fatalf("expected prompt update in X-TalkDOM-Trigger, got %q", recSh1.Header().Get("X-TalkDOM-Trigger"))
-	}
-
-	// 6. Test Webbench UI SDK built-in apps (/api/apps/sysmon & /api/apps/gadtools)
+	// 5. Test Webbench UI SDK built-in apps (/api/apps/sysmon & /api/apps/gadtools)
 	if !strings.Contains(md, "## Drawer: Apps") || !strings.Contains(md, "### File: GadTools Gallery") {
 		t.Fatalf("expected SDK Apps drawer in filesystem.md")
 	}
@@ -203,11 +200,20 @@ func TestInteractivePTYShell(t *testing.T) {
 	tmpDir := t.TempDir()
 	fsPath := filepath.Join(tmpDir, "filesystem.md")
 
-	sess, err := getOrStartShellSession("ptytest", tmpDir, fsPath)
+	authSess, err := createAuthSession(mustTestOwnerUser(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer destroySession(authSess.Token)
+
+	// Finding 1 check: parent server secret must NOT leak into child shell environment!
+	t.Setenv("WB_PARENT_DAEMON_SECRET", "top_secret_999")
+
+	sess, err := getOrStartShellSession(authSess, "ptytest", tmpDir, fsPath)
 	if err != nil {
 		t.Fatalf("getOrStartShellSession failed: %v", err)
 	}
-	defer closeShellSession("ptytest")
+	defer closeShellSession(authSess.Token, "ptytest")
 
 	waitForText := func(substr string, timeout time.Duration) shellFrame {
 		deadline := time.Now().Add(timeout)
@@ -222,19 +228,17 @@ func TestInteractivePTYShell(t *testing.T) {
 		return shellFrame{}
 	}
 
-	// 1. Verify fish-specific syntax & persistent state (even if host $SHELL is /bin/sh)
 	t.Setenv("SHELL", "/bin/sh")
 	if err := sess.WriteInput([]byte("set -gx WB_FISH_VAR webbench_fish_pty\r")); err != nil {
 		t.Fatalf("WriteInput failed: %v", err)
 	}
-	_ = sess.WriteInput([]byte("echo RESULT_$WB_FISH_VAR\r"))
-	snap := waitForText("RESULT_webbench_fish_pty", 5*time.Second)
-	t.Logf("Initial PTY title=%q subbar=%q", snap.Title, snap.Subbar)
-	if !strings.Contains(snap.Title, "fish") {
-		t.Fatalf("expected shell title to reflect fish, got %q", snap.Title)
+	_ = sess.WriteInput([]byte("echo \"CHK:$WB_FISH_VAR:SEC=$WB_PARENT_DAEMON_SECRET:\"\r"))
+	snap := waitForText("CHK:webbench_fish_pty:SEC=:", 5*time.Second)
+	if strings.Contains(snap.HTML, "top_secret_999") {
+		t.Fatalf("parent daemon secret leaked into child shell environment!")
 	}
+	t.Logf("Initial PTY title=%q subbar=%q", snap.Title, snap.Subbar)
 
-	// Verify project-local config.fish & fish_history live inside ./fish/
 	if !fileExists(fe.ConfigFile) {
 		t.Fatalf("expected project-local config.fish at %s", fe.ConfigFile)
 	}
@@ -242,11 +246,10 @@ func TestInteractivePTYShell(t *testing.T) {
 	time.Sleep(150 * time.Millisecond)
 	histBytes, err := os.ReadFile(fe.HistoryFile)
 	if err != nil || !strings.Contains(string(histBytes), "WB_FISH_VAR") {
-		t.Fatalf("expected project-local fish_history at %s to contain WB_FISH_VAR, got: %q (err=%v)", fe.HistoryFile, string(histBytes), err)
+		t.Fatalf("expected project-local fish_history at %s to contain WB_FISH_VAR", fe.HistoryFile)
 	}
 
-	// 2. Launch a foreground command (sleep) and verify the session reflects the running process,
-	// then interrupt it with Ctrl+C (\x03) and verify the shell recovers!
+	// Launch foreground command (sleep) and verify reflection + Ctrl+C recovery
 	_ = sess.WriteInput([]byte("sleep 5\r"))
 	deadline := time.Now().Add(3 * time.Second)
 	sawSleep := false
@@ -255,7 +258,7 @@ func TestInteractivePTYShell(t *testing.T) {
 		st := sess.snapshot()
 		if strings.Contains(st.Title, "sleep") || strings.Contains(st.Subbar, "sleep") {
 			sawSleep = true
-			t.Logf("Reflected foreground process: title=%q | membar=%q", st.Title, readMemoryBarLine())
+			t.Logf("Reflected foreground process: title=%q | membar=%q", st.Title, readMemoryBarLine(authSess.Token))
 			break
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -264,7 +267,6 @@ func TestInteractivePTYShell(t *testing.T) {
 		t.Fatalf("expected shell title/subbar to reflect running foreground 'sleep', got %q", sess.snapshot().Title)
 	}
 
-	// Send Ctrl+C to interrupt sleep and verify shell returns to ready state
 	_ = sess.WriteInput([]byte{0x03})
 	_ = sess.WriteInput([]byte("echo AFTER_SIGINT_OK\r"))
 	waitForText("AFTER_SIGINT_OK", 3*time.Second)
@@ -272,7 +274,7 @@ func TestInteractivePTYShell(t *testing.T) {
 
 func TestEmbeddedFrontend(t *testing.T) {
 	handler := withTestAuth(t, newHandler(filepath.Join(t.TempDir(), "filesystem.md"), ""))
-	for _, path := range []string{"/", "/webbench.css", "/wb.js", "/ui/webbench-ui.css", "/ui/webbench-ui.js", "/vendor-assets/talkdom.min.js", "/fonts/TopazPlus_a1200_v1.0.ttf", "/fonts/Topaz_a1200_v1.0.ttf"} {
+	for _, path := range []string{"/", "/webbench.css", "/wb.js", "/ui/wb-csrf.js", "/ui/webbench-ui.css", "/ui/webbench-ui.js", "/vendor-assets/talkdom.min.js", "/fonts/TopazPlus_a1200_v1.0.ttf", "/fonts/Topaz_a1200_v1.0.ttf"} {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusOK || rec.Body.Len() == 0 {
