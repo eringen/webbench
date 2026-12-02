@@ -113,6 +113,8 @@ body {
 
 button,
 input,
+select,
+output,
 textarea,
 pre,
 code,
@@ -323,6 +325,10 @@ strong {
   outline: none;
 }
 
+.wb-icon > * {
+  pointer-events: none;
+}
+
 .wb-icon-art {
   width: 56px;
   height: 38px;
@@ -343,11 +349,13 @@ strong {
   display: none;
 }
 
-.wb-icon.selected .wb-icon-art .svg-normal {
+.wb-icon.selected .wb-icon-art .svg-normal,
+.wb-icon:active .wb-icon-art .svg-normal {
   display: none;
 }
 
-.wb-icon.selected .wb-icon-art .svg-selected {
+.wb-icon.selected .wb-icon-art .svg-selected,
+.wb-icon:active .wb-icon-art .svg-selected {
   display: block;
 }
 
@@ -360,7 +368,8 @@ strong {
   word-break: break-word;
 }
 
-.wb-icon.selected .wb-icon-label {
+.wb-icon.selected .wb-icon-label,
+.wb-icon:active .wb-icon-label {
   background: var(--wb-fill);
   color: var(--wb-fill-text);
 }
@@ -842,6 +851,10 @@ strong {
   border-bottom-color: var(--wb-white);
 }
 
+.wb-btn:disabled {
+  color: var(--wb-dim);
+}
+
 .wb-requester {
   display: flex;
   flex-direction: column;
@@ -1029,16 +1042,31 @@ strong {
   border-bottom: 1px solid var(--wb-white);
 }
 
-.wb-win-body::-webkit-scrollbar {
+.wb-win-body::-webkit-scrollbar,
+.wb-listview::-webkit-scrollbar,
+.wb-term-screen::-webkit-scrollbar,
+.wb-doc-view::-webkit-scrollbar,
+.wb-doc-edit::-webkit-scrollbar,
+.wb-picker-list::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 
-.wb-win-body::-webkit-scrollbar-track {
+.wb-win-body::-webkit-scrollbar-track,
+.wb-listview::-webkit-scrollbar-track,
+.wb-term-screen::-webkit-scrollbar-track,
+.wb-doc-view::-webkit-scrollbar-track,
+.wb-doc-edit::-webkit-scrollbar-track,
+.wb-picker-list::-webkit-scrollbar-track {
   background: var(--wb-gray);
 }
 
-.wb-win-body::-webkit-scrollbar-thumb {
+.wb-win-body::-webkit-scrollbar-thumb,
+.wb-listview::-webkit-scrollbar-thumb,
+.wb-term-screen::-webkit-scrollbar-thumb,
+.wb-doc-view::-webkit-scrollbar-thumb,
+.wb-doc-edit::-webkit-scrollbar-thumb,
+.wb-picker-list::-webkit-scrollbar-thumb {
   background: var(--wb-fill);
   border: 1px solid var(--wb-black);
 }

@@ -104,7 +104,7 @@
   color: var(--wb-fill-text);
   padding-bottom: 4px;
   margin-bottom: -1px;
-  border-bottom-color: var(--wb-blue);
+  border-bottom-color: var(--wb-fill);
   z-index: 2;
 }
 
@@ -372,8 +372,8 @@
 
 /* ---------- GadTools Listview ---------- */
 .wb-listview {
-  max-height: 150px;
-  overflow-y: auto;
+  max-height: 180px;
+  overflow: auto;
   background: var(--wb-field);
   border-top: 1px solid var(--wb-black);
   border-left: 1px solid var(--wb-black);
@@ -381,37 +381,48 @@
   border-bottom: 1px solid var(--wb-white);
 }
 
+.wb-listview .wb-list-table th {
+  background: var(--wb-gray);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
 /* ---------- Intuition System Alert Banner ---------- */
 .wb-sysalert {
   padding: 8px 10px;
   background: var(--wb-ink);
   color: var(--wb-fill-text);
-  border: 2px solid var(--wb-blue);
+  border: 2px solid var(--wb-fill);
   outline: 1px solid var(--wb-text);
 }
 
-/* ---------- Intuition EasyRequest / GetString Requesters (system dialogs) ---------- */
-.wb-ereq-layer {
+/* ---------- Intuition EasyRequest / GetString / File Browser Requesters ---------- */
+dialog.wb-ereq {
   position: fixed;
-  inset: 0;
-  z-index: 9800;
-  background: transparent;
-  cursor: var(--wb-arrow-cursor), default;
-}
-
-.wb-ereq {
-  position: absolute;
-  min-width: 300px;
+  padding: 0;
+  margin: auto;
+  min-width: min(300px, 90vw);
   max-width: min(640px, calc(100vw - 16px));
   display: flex;
   flex-direction: column;
   background: var(--wb-gray);
   color: var(--wb-text);
+  font: inherit;
   border-top: 2px solid var(--wb-white);
   border-left: 2px solid var(--wb-white);
   border-right: 2px solid var(--wb-black);
   border-bottom: 2px solid var(--wb-black);
   outline: 1px solid var(--wb-text);
+}
+
+dialog.wb-ereq:not([open]) {
+  display: none;
+}
+
+dialog.wb-ereq::backdrop {
+  background: transparent;
+  cursor: var(--wb-arrow-cursor), default;
 }
 
 .wb-ereq-titlebar {
@@ -435,6 +446,13 @@
 .wb-ereq-title {
   color: var(--wb-text);
   white-space: nowrap;
+}
+
+.wb-depth-mark {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  border-left: 1px solid var(--wb-black);
 }
 
 .wb-ereq-titlebar .wb-gadget {
@@ -482,7 +500,7 @@
 
 .wb-ereq-field .wb-string-wrap {
   flex: 1;
-  min-width: 260px;
+  min-width: 0;
 }
 
 .wb-ereq-gadgets {
@@ -500,27 +518,50 @@
   min-width: 76px;
 }
 
-.wb-ereq-gadgets .wb-btn:focus-visible {
+.wb-btn:focus-visible,
+.wb-mini-btn:focus-visible,
+.wb-tab-btn:focus-visible,
+.wb-cycle:focus-visible,
+.wb-checkbox-btn:focus-visible,
+.wb-mx-item:focus-visible {
   outline: 1px dotted var(--wb-text);
   outline-offset: -4px;
 }
 
-:root { --wb-arrow-cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22'><path d='M1 1v15l4-4 4 8 3-2-5-8h8z' fill='%23cf5848' stroke='%23151119'/><path d='M1 1v15l4-4 4 8 3-2-5-8h8z' fill='none' stroke='white' stroke-width='.6' transform='translate(-.6,-.6)'/></svg>") 1 1; }
+:root { --wb-arrow-cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 16 16' shape-rendering='crispEdges'><path fill='%23ffccaa' d='M0 0h2v1H0zM0 1h2v1H0zM3 1h1v1H3zM0 2h2v1H0zM5 2h1v1H5zM1 3h1v1H1zM7 3h1v1H7zM1 4h1v1H1zM9 4h1v1H9zM1 5h2v1H1zM10 5h1v1h-1zM2 6h1v1H2zM2 7h1v1H2zM2 8h2v1H2zM3 9h1v1H3zM6 9h1v1H6zM3 10h1v1H3zM7 10h1v1H7zM8 11h1v1H8zM9 12h1v1H9z'/><path fill='%23ee4444' d='M2 1h1v1H2zM2 2h3v1H2zM2 3h5v1H2zM2 4h7v1H2zM3 5h7v1H3zM3 6h8v1H3zM3 7h5v1H3zM4 8h4v1H4zM4 9h1v1H4zM7 9h2v1H7zM8 10h2v1H8zM9 11h2v1H9zM10 12h2v1h-2zM10 13h2v1h-2z'/><path fill='%23000000' d='M11 6h1v1h-1zM8 7h4v1H8zM8 8h1v1H8zM5 9h1v1H5zM9 9h1v1H9zM4 10h1v1H4zM10 10h1v1h-1zM7 11h1v1H7zM11 11h1v1h-1zM8 12h1v1H8zM12 12h1v1h-1zM9 13h1v1H9zM12 13h1v1h-1zM10 14h3v1h-3z'/></svg>") 0 0; }
 
-:root { --wb-text-cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22'><path d='M4 2h4l2 2 2-2h4v2h-4v12h4v2h-4l-2-2-2 2H4v-2h4V4H4z' fill='%23cf5848' stroke='%23151119'/><path d='M4 2h4l2 2 2-2h4v2h-4v12h4v2h-4l-2-2-2 2H4v-2h4V4H4z' fill='none' stroke='white' stroke-width='.6' transform='translate(-.6,-.6)'/></svg>") 10 10; }
+:root { --wb-text-cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 16 16' shape-rendering='crispEdges'><path fill='%23ffccaa' d='M3 1h9v1H3zM3 2h1v1H3zM6 3h1v9H6zM3 12h9v1H3zM3 13h1v1H3z'/><path fill='%23ee4444' d='M4 2h7v1H4zM7 3h1v10H7zM4 13h7v1H4z'/><path fill='%23000000' d='M11 2h1v1h-1zM4 3h2v1H4zM8 3h3v1H8zM8 4h1v8H8zM11 13h1v1h-1zM4 14h8v1H4z'/></svg>") 11 11; }
 
-:root { --wb-nwse-resize-cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22'><path d='M2 2h8L8 5l7 7 3-3v9h-9l3-3-7-7-3 3z' fill='%23cf5848' stroke='%23151119'/><path d='M2 2h8L8 5l7 7 3-3v9h-9l3-3-7-7-3 3z' fill='none' stroke='white' stroke-width='.6' transform='translate(-.6,-.6)'/></svg>") 10 10; }
+:root { --wb-nwse-resize-cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 16 16' shape-rendering='crispEdges'><path fill='%23ffccaa' d='M1 1h6v1H1zM1 2h1v5H1zM5 4h1v1H5zM6 5h1v1H6zM7 6h1v1H7zM8 7h1v1H8zM9 8h1v1H9zM10 9h1v1h-1zM13 9h1v1h-1zM12 10h1v1h-1zM9 12h3v1H9zM9 13h1v1H9z'/><path fill='%23ee4444' d='M2 2h4v1H2zM2 3h2v1H2zM2 4h3v1H2zM2 5h1v1H2zM5 5h1v1H5zM6 6h1v1H6zM7 7h1v1H7zM8 8h1v1H8zM9 9h1v1H9zM10 10h1v1h-1zM13 10h1v1h-1zM11 11h3v1h-3zM12 12h2v1h-2zM10 13h4v1h-4z'/><path fill='%23000000' d='M6 2h1v1H6zM4 3h2v1H4zM6 4h1v1H6zM3 5h1v1H3zM7 5h1v1H7zM2 6h1v1H2zM8 6h1v1H8zM9 7h1v1H9zM10 8h1v1h-1zM11 9h1v1h-1zM14 9h1v6h-1zM10 14h4v1h-4z'/></svg>") 12 12; }
 
 html, body { cursor: var(--wb-arrow-cursor), default; }
+button, a, label, select, option, summary, [role="button"], [role="menuitem"], [role="menuitemcheckbox"] { cursor: var(--wb-arrow-cursor), pointer; }
+button:disabled { cursor: var(--wb-arrow-cursor), default; }
 input, textarea { cursor: var(--wb-text-cursor), text; }
-dialog.wb-ereq {
-  position: fixed;
-  padding: 0;
-  margin: auto;
-  min-width: min(300px, 90vw);
-  font: inherit;
+input[readonly], input[type="range"] { cursor: var(--wb-arrow-cursor), default; }
+.wb-picker-list {
+  width: 100%;
+  min-width: 340px;
+  padding: 2px;
+  background: var(--wb-field);
+  color: var(--wb-text);
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+  outline: none;
+  cursor: var(--wb-arrow-cursor), pointer;
 }
-dialog.wb-ereq::backdrop { background: transparent; cursor: var(--wb-arrow-cursor), default; }
-.wb-ereq .wb-ereq-titlebar { cursor: var(--wb-arrow-cursor), default; }
-.wb-depth-mark { padding: 0 4px; border-left: 1px solid var(--wb-black); }
-.wb-ereq-field .wb-string-wrap { min-width: 0; }
+.wb-picker-list option {
+  padding: 2px 6px;
+}
+.wb-picker-list option:checked {
+  background: var(--wb-fill);
+  color: var(--wb-fill-text);
+}
+.wb-unpacker-output {
+  margin: 0;
+  min-height: 120px;
+  max-height: 200px;
+  overflow: auto;
+}

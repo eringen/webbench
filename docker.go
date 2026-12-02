@@ -171,7 +171,7 @@ func renderDocker(ctx context.Context, selected, notice string) wbui.Node {
 			dockerButton("Remove", selected, "remove-image", item.ID, "Remove image "+name+" on "+selected+"?")})
 	}
 	containerPanel := wbui.ListviewNodes([]string{"Container", "Image", "State", "Status", "CPU", "RAM used / limit", "RAM %", "Disk", "Action"}, containerRows)
-	containerPanel = wbui.VBox(containerPanel, wbui.Text("Disk shows the writable layer, with the image and writable layer combined in parentheses. Volume storage is accounted separately. Use Refresh to update usage."))
+	containerPanel = wbui.VBox(containerPanel, wbui.Readout("Disk shows the writable layer, with the image and writable layer combined in parentheses. Volume storage is accounted separately. Use Refresh to update usage.", false))
 	if len(containerRows) == 0 {
 		containerPanel = wbui.Readout("No containers", true)
 	}

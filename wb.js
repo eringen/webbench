@@ -8,7 +8,7 @@
   let selected = null;
   const terms = new Map();
   const enc = encodeURIComponent;
-  const dec = (s) => decodeURIComponent(s || '');
+  const dec = (s) => decodeURIComponent((s || '').replace(/\+/g, ' '));
   const $ = (q, r = document) => r.querySelector(q);
   const $$ = (q, r = document) => [...r.querySelectorAll(q)];
   const setStatus = (msg) => { const el = $('[receiver="status"]'); if (el) talkDOM.deliver(el, 'text:', [msg]); };
@@ -156,10 +156,24 @@
     });
   };
 
+  document.addEventListener('click', (e) => {
+    if (e.target.matches('.wb-win-body, .wb-icon-grid')) {
+      selected = null;
+      syncSelectionClasses();
+    }
+  });
+
   const KEY_MAP = { Enter: '\r', Backspace: '\x7f', Tab: '\t', Escape: '\x1b', ArrowUp: '\x1b[A', ArrowDown: '\x1b[B', ArrowRight: '\x1b[C', ArrowLeft: '\x1b[D', Home: '\x1b[H', End: '\x1b[F', Delete: '\x1b[3~', PageUp: '\x1b[5~', PageDown: '\x1b[6~' };
   document.addEventListener('keydown', (e) => {
     const term = e.target.closest('[data-term]');
-    if (!term) { if (e.key === 'Escape') talkDOM.send('menubar wb-menu: none'); return; }
+    if (!term) {
+      if (e.key === 'Escape') { talkDOM.send('menubar wb-menu: none'); return; }
+      if (e.key === 'Enter') {
+        const item = e.target.closest('.wb-icon[dblsender], .wb-list-row[dblsender]');
+        if (item) { e.preventDefault(); talkDOM.send(item.getAttribute('dblsender')); }
+      }
+      return;
+    }
     if (e.metaKey) return;
     const id = term.dataset.term;
     if (e.ctrlKey && e.key.length === 1) {

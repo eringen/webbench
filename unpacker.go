@@ -17,9 +17,31 @@ import (
 )
 
 func newUnpackerApp() *wbui.App {
-	return &wbui.App{ID: "unpacker", Name: "Unpacker", Icon: "tool", Width: 600, Height: 420, Comment: "Browse and extract archives", Render: func(*http.Request) wbui.Node {
-		return wbui.Raw(`<section class="wb-ereq-body" data-unpacker><label>Archive <input class="wb-string" data-source readonly></label><button class="wb-btn" data-pick="file">Browse archives…</button><label>Destination <input class="wb-string" data-dest readonly></label><button class="wb-btn" data-pick="directory">Choose drawer…</button><button class="wb-btn" data-extract>Extract</button><pre aria-live="polite" data-result></pre></section>`)
-	}}
+	return &wbui.App{
+		ID:      "unpacker",
+		Name:    "Unpacker",
+		Icon:    "tool",
+		Width:   620,
+		Height:  430,
+		Comment: "Browse and extract archives",
+		Render: func(*http.Request) wbui.Node {
+			content := wbui.VBox(
+				wbui.BevelBox("Archive & Destination",
+					wbui.Field("Archive", wbui.Raw(`<div class="wb-string-wrap"><input class="wb-string" data-source readonly placeholder="Select an archive..."></div>`)),
+					wbui.Field("Destination", wbui.Raw(`<div class="wb-string-wrap"><input class="wb-string" data-dest readonly placeholder="Select a destination drawer..."></div>`)),
+				),
+				wbui.HBox(
+					wbui.Raw(`<button type="button" class="wb-btn" data-pick="file">Browse archives…</button>`),
+					wbui.Raw(`<button type="button" class="wb-btn" data-pick="directory">Choose drawer…</button>`),
+					wbui.Raw(`<button type="button" class="wb-btn" data-extract>Extract</button>`),
+				),
+				wbui.BevelBox("Archive Contents & Output",
+					wbui.Raw(`<pre class="wb-doc-view wb-unpacker-output" aria-live="polite" data-result>Choose an archive to preview its contents.</pre>`),
+				),
+			)
+			return wbui.Raw(`<div data-unpacker>` + content.Render() + `</div>`)
+		},
+	}
 }
 
 func pickerHandler(w http.ResponseWriter, r *http.Request) {

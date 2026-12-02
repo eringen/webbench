@@ -78,9 +78,9 @@
     const dialog = document.createElement('dialog');
     dialog.className = 'wb-ereq';
     dialog.setAttribute('aria-label', 'File browser');
-    dialog.innerHTML = `<header class="wb-ereq-titlebar"><strong class="wb-ereq-drag">File Browser</strong></header>
-      <div class="wb-ereq-body"><output></output><select size="12" aria-label="Drawer contents"></select></div>
-      <div class="wb-ereq-gadgets"><button class="wb-btn" data-parent>Parent</button><button class="wb-btn" data-open>Open</button><button class="wb-btn" data-choose>Choose</button><button class="wb-btn" data-cancel>Cancel</button></div>`;
+    dialog.innerHTML = `<header class="wb-ereq-titlebar"><strong class="wb-ereq-drag">File Browser</strong><span class="wb-depth-mark" aria-hidden="true">▣</span></header>
+      <div class="wb-ereq-body"><output class="wb-readout wb-readout-white"></output><select class="wb-picker-list" size="12" aria-label="Drawer contents"></select></div>
+      <div class="wb-ereq-gadgets"><button type="button" class="wb-btn" data-parent>Parent</button><button type="button" class="wb-btn" data-open>Open</button><button type="button" class="wb-btn" data-choose>Choose</button><button type="button" class="wb-btn" data-cancel>Cancel</button></div>`;
     const list = $('select', dialog);
     let current, parent, result = null, revision = 0;
     async function browse(path) {
