@@ -933,6 +933,10 @@ strong {
   color: var(--wb-white);
 }
 
+.wb-term-dim {
+  color: #555555;
+}
+
 .wb-clock-wrap {
   display: flex;
   flex-direction: column;

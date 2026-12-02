@@ -52,8 +52,17 @@ var (
 	shellMu  sync.Mutex
 	shellCwd = map[string]string{}
 
+	projectRoot = mustGetwd()
 	appRegistry = buildAppRegistry()
 )
+
+func mustGetwd() string {
+	d, err := os.Getwd()
+	if err != nil || d == "" {
+		return "."
+	}
+	return d
+}
 
 //go:embed index.html webbench.css wb.js ui fonts vendor-assets
 var frontendFiles embed.FS
@@ -62,8 +71,24 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:8080", "HTTP listen address")
 	fsFile := flag.String("fs", "filesystem.md", "Path to structured filesystem.md")
 	staticDir := flag.String("dir", "", "Override embedded frontend with a static directory")
+	provisionOnly := flag.Bool("provision-fish", false, "Download/setup project-local portable fish in ./fish and exit")
+	flag.StringVar(&projectRoot, "project", projectRoot, "Project root directory holding ./fish/{runtime,config,data,cache}")
 	flag.BoolVar(&showDots, "dotfiles", false, "Include hidden dotfiles in drawers")
 	flag.Parse()
+
+	fe, fishErr := ensureLocalFish(projectRoot)
+	if *provisionOnly {
+		if fishErr != nil {
+			log.Fatalf("provision-fish failed: %v", fishErr)
+		}
+		fmt.Printf("Portable fish provisioned:\n  binary : %s\n  config : %s\n  history: %s\n", fe.BinaryPath, fe.ConfigFile, fe.HistoryFile)
+		return
+	}
+	if fishErr != nil {
+		log.Printf("warning: portable fish setup failed: %v", fishErr)
+	} else {
+		log.Printf("portable fish ready: bin=%s config=%s history=%s", fe.BinaryPath, fe.ConfigFile, fe.HistoryFile)
+	}
 
 	if err := syncFilesystemMD(*fsFile); err != nil {
 		log.Printf("warning: initial filesystem.md sync error: %v", err)
@@ -414,34 +439,27 @@ func formatPrompt(cwd string) string {
 }
 
 func userShellBinary() string {
-	sh := os.Getenv("SHELL")
-	if sh != "" && fileExists(sh) {
-		return sh
+	if fe, err := ensureLocalFish(projectRoot); err == nil && fe.BinaryPath != "" {
+		return fe.BinaryPath
 	}
-	for _, candidate := range []string{"/bin/zsh", "/bin/bash", "/run/current-system/sw/bin/bash", "/bin/sh"} {
-		if fileExists(candidate) {
-			return candidate
-		}
-	}
-	return "sh"
+	return "fish"
 }
 
 func execRealShell(cwd, userCmd string) (string, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	const marker = "__WB_PWD_MARKER__"
-	sh := userShellBinary()
-	var wrapped string
-	if strings.HasSuffix(sh, "fish") {
-		wrapped = fmt.Sprintf("%s\nset __wb_rc $status\nprintf '\\n%s%%s' \"$PWD\"\nexit $__wb_rc", userCmd, marker)
-	} else {
-		wrapped = fmt.Sprintf("%s\n__wb_rc=$?\nprintf '\\n%s%%s' \"$PWD\"\nexit $__wb_rc", userCmd, marker)
+	fe, err := ensureLocalFish(projectRoot)
+	if err != nil {
+		return fmt.Sprintf("[Portable fish error: %v]", err), cwd
 	}
 
-	cmd := exec.CommandContext(ctx, sh, "-c", wrapped)
+	const marker = "__WB_PWD_MARKER__"
+	wrapped := fmt.Sprintf("%s\nset __wb_rc $status\nprintf '\\n%s%%s' \"$PWD\"\nexit $__wb_rc", userCmd, marker)
+
+	cmd := exec.CommandContext(ctx, fe.BinaryPath, "-c", wrapped)
 	cmd.Dir = cwd
-	cmd.Env = append(os.Environ(), "TERM=dumb", "CLICOLOR=0", "NO_COLOR=1")
+	cmd.Env = buildIsolatedFishEnv(fe)
 
 	outBytes, err := cmd.CombinedOutput()
 	raw := string(outBytes)
@@ -593,7 +611,7 @@ func activeShellLabel() string {
 			}
 		}
 	}
-	return filepath.Base(userShellBinary())
+	return "fish"
 }
 
 func readSystemMemoryBytes() (freeBytes, usedBytes, totalBytes int64) {

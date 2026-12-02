@@ -107,7 +107,13 @@
         <button type="button" class="wb-menu-trigger" sender="menubar wb-menu: tools">Tools</button>
         <div class="wb-dropdown" role="menu">
           <button type="button" role="menuitem" sender="windows get: /api/win?kind=shell apply: append; menubar wb-menu: none">
-            <span>Shell (CLI)</span>
+            <span>Fish Shell (CLI)</span>
+          </button>
+          <button type="button" role="menuitem" sender="windows get: /api/win?kind=fishconfig apply: append; menubar wb-menu: none">
+            <span>Fish Config</span>
+          </button>
+          <button type="button" role="menuitem" sender="windows get: /api/win?kind=fishhistory apply: append; menubar wb-menu: none">
+            <span>Fish History</span>
           </button>
           <button type="button" role="menuitem" sender="windows get: /api/win?kind=app&amp;id=sysmon apply: append; menubar wb-menu: none">
             <span>SysMonitor</span>

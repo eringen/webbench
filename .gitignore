@@ -1,2 +1,4 @@
 /webbench
+/fish/.bin/
+/fish/cache/
 *.tmp

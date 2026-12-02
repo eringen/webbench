@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -27,23 +28,27 @@ type termCell struct {
 	ch     rune
 	inv    bool
 	accent bool
+	dim    bool
 }
 
 type TermScreen struct {
-	rows       int
-	cols       int
-	grid       [][]termCell
-	scrollback [][]termCell
-	r, c       int
-	curInv     bool
-	curAccent  bool
-	utfBuf     []byte
-	escState   int // 0=normal, 1=ESC, 2=CSI, 3=OSC, 4=charset, 5=OSC-ESC
-	escBuf     strings.Builder
-	oscCwd     string
-	oscShell   string
-	oscCmd     string
-	oscPID     int
+	rows           int
+	cols           int
+	grid           [][]termCell
+	scrollback     [][]termCell
+	r, c           int
+	savedR, savedC int
+	curInv         bool
+	curAccent      bool
+	curDim         bool
+	utfBuf         []byte
+	escState       int // 0=normal, 1=ESC, 2=CSI, 3=OSC, 4=charset, 5=OSC-ESC, 6=DCS/APC, 7=DCS-ESC
+	escBuf         strings.Builder
+	replies        bytes.Buffer
+	oscCwd         string
+	oscShell       string
+	oscCmd         string
+	oscPID         int
 }
 
 func newTermScreen(rows, cols int) *TermScreen {
@@ -66,6 +71,15 @@ func (t *TermScreen) resetGrid() {
 		t.grid[i] = blankRow(t.cols)
 	}
 	t.r, t.c = 0, 0
+}
+
+func (t *TermScreen) DrainReplies() []byte {
+	if t.replies.Len() == 0 {
+		return nil
+	}
+	out := append([]byte(nil), t.replies.Bytes()...)
+	t.replies.Reset()
+	return out
 }
 
 func (t *TermScreen) Feed(chunk []byte) {
@@ -102,14 +116,22 @@ func (t *TermScreen) step(ch rune) {
 		case ']':
 			t.escState = 3
 			t.escBuf.Reset()
+		case 'P', '_', '^', 'X': // DCS / APC / PM / SOS strings (terminated by ST)
+			t.escState = 6
 		case '(', ')', '*', '+':
 			t.escState = 4
+		case '7':
+			t.savedR, t.savedC = t.r, t.c
+			t.escState = 0
+		case '8':
+			t.r, t.c = clamp(t.savedR, 0, t.rows-1), clamp(t.savedC, 0, t.cols-1)
+			t.escState = 0
 		case 'c':
 			t.scrollback = nil
 			t.resetGrid()
-			t.curInv, t.curAccent = false, false
+			t.curInv, t.curAccent, t.curDim = false, false, false
 			t.escState = 0
-		case 'M': // Reverse index
+		case 'M':
 			if t.r > 0 {
 				t.r--
 			}
@@ -123,14 +145,14 @@ func (t *TermScreen) step(ch rune) {
 		if ch >= 0x40 && ch <= 0x7e {
 			t.execCSI(t.escBuf.String(), ch)
 			t.escState = 0
-		} else if t.escBuf.Len() < 64 {
+		} else if t.escBuf.Len() < 96 {
 			t.escBuf.WriteRune(ch)
 		} else {
 			t.escState = 0
 		}
 		return
 
-	case 3: // Inside OSC: ESC ] ... (terminated by BEL \x07 or ST ESC \)
+	case 3: // Inside OSC: ESC ] ...
 		if ch == '\x07' {
 			t.execOSC(t.escBuf.String())
 			t.escState = 0
@@ -141,12 +163,27 @@ func (t *TermScreen) step(ch rune) {
 		}
 		return
 
-	case 4: // Charset designator single byte
+	case 4: // Charset single byte
 		t.escState = 0
 		return
 
-	case 5: // Saw ESC inside OSC
+	case 5: // ESC inside OSC
 		t.execOSC(t.escBuf.String())
+		t.escState = 0
+		if ch != '\\' {
+			t.step(ch)
+		}
+		return
+
+	case 6: // Inside DCS / APC string until BEL or ESC \
+		if ch == '\x07' {
+			t.escState = 0
+		} else if ch == '\x1b' {
+			t.escState = 7
+		}
+		return
+
+	case 7: // ESC inside DCS / APC
 		t.escState = 0
 		if ch != '\\' {
 			t.step(ch)
@@ -183,7 +220,7 @@ func (t *TermScreen) step(ch rune) {
 			t.c = 0
 			t.lineFeed()
 		}
-		t.grid[t.r][t.c] = termCell{ch: ch, inv: t.curInv, accent: t.curAccent}
+		t.grid[t.r][t.c] = termCell{ch: ch, inv: t.curInv, accent: t.curAccent, dim: t.curDim}
 		t.c++
 	}
 }
@@ -204,13 +241,15 @@ func (t *TermScreen) lineFeed() {
 }
 
 func parseCSIParams(raw string) (priv byte, nums []int) {
-	if len(raw) > 0 && (raw[0] == '?' || raw[0] == '>' || raw[0] == '=') {
+	if len(raw) > 0 && (raw[0] == '?' || raw[0] == '>' || raw[0] == '=' || raw[0] == '<') {
 		priv = raw[0]
 		raw = raw[1:]
 	}
 	if raw == "" {
 		return priv, nil
 	}
+	// Fish 4.x may also emit colon-separated subparams like "38:2::r:g:b" or "4:3"
+	raw = strings.ReplaceAll(raw, ":", ";")
 	for _, p := range strings.Split(raw, ";") {
 		v, _ := strconv.Atoi(p)
 		nums = append(nums, v)
@@ -228,9 +267,26 @@ func paramOr(nums []int, idx, def int) int {
 func (t *TermScreen) execCSI(raw string, final rune) {
 	priv, nums := parseCSIParams(raw)
 	if priv != 0 {
+		if final == 'c' {
+			// Primary / Secondary Device Attributes response for Fish 4.x
+			t.replies.WriteString("\x1b[?1;2c")
+		}
 		return
 	}
 	switch final {
+	case 'c':
+		t.replies.WriteString("\x1b[?1;2c")
+	case 'n':
+		// Cursor Position Report (CPR) requested by Fish on startup (\x1b[6n)
+		if len(nums) > 0 && nums[0] == 6 {
+			fmt.Fprintf(&t.replies, "\x1b[%d;%dR", t.r+1, min(t.c, t.cols-1)+1)
+		} else if len(nums) > 0 && nums[0] == 5 {
+			t.replies.WriteString("\x1b[0n")
+		}
+	case 's':
+		t.savedR, t.savedC = t.r, t.c
+	case 'u':
+		t.r, t.c = clamp(t.savedR, 0, t.rows-1), clamp(t.savedC, 0, t.cols-1)
 	case 'A':
 		t.r = max(0, t.r-paramOr(nums, 0, 1))
 	case 'B':
@@ -239,6 +295,12 @@ func (t *TermScreen) execCSI(raw string, final rune) {
 		t.c = min(t.cols-1, t.c+paramOr(nums, 0, 1))
 	case 'D':
 		t.c = max(0, t.c-paramOr(nums, 0, 1))
+	case 'E':
+		t.r = min(t.rows-1, t.r+paramOr(nums, 0, 1))
+		t.c = 0
+	case 'F':
+		t.r = max(0, t.r-paramOr(nums, 0, 1))
+		t.c = 0
 	case 'G', '`':
 		t.c = clamp(paramOr(nums, 0, 1)-1, 0, t.cols-1)
 	case 'd':
@@ -289,7 +351,7 @@ func (t *TermScreen) execCSI(raw string, final rune) {
 		case 2:
 			t.grid[t.r] = blankRow(t.cols)
 		}
-	case 'P': // Delete N chars left
+	case 'P':
 		n := paramOr(nums, 0, 1)
 		curCol := min(t.c, t.cols-1)
 		row := t.grid[t.r]
@@ -300,7 +362,7 @@ func (t *TermScreen) execCSI(raw string, final rune) {
 				row[x] = termCell{ch: ' '}
 			}
 		}
-	case '@': // Insert N blank chars
+	case '@':
 		n := paramOr(nums, 0, 1)
 		curCol := min(t.c, t.cols-1)
 		row := t.grid[t.r]
@@ -311,37 +373,75 @@ func (t *TermScreen) execCSI(raw string, final rune) {
 				row[x] = termCell{ch: ' '}
 			}
 		}
-	case 'X': // Erase N chars
+	case 'X':
 		n := paramOr(nums, 0, 1)
 		for x := t.c; x < min(t.cols, t.c+n); x++ {
 			t.grid[t.r][x] = termCell{ch: ' '}
 		}
 	case 'm':
-		if len(nums) == 0 {
-			t.curInv, t.curAccent = false, false
-			return
-		}
-		for _, code := range nums {
-			switch {
-			case code == 0:
-				t.curInv, t.curAccent = false, false
-			case code == 1:
-				t.curAccent = true
-			case code == 22 || code == 39:
-				t.curAccent = false
-			case code == 7:
-				t.curInv = true
-			case code == 27:
-				t.curInv = false
-			case (code >= 31 && code <= 36) || (code >= 91 && code <= 96):
-				t.curAccent = true
+		t.applySGR(nums)
+	}
+}
+
+func (t *TermScreen) applySGR(nums []int) {
+	if len(nums) == 0 {
+		t.curInv, t.curAccent, t.curDim = false, false, false
+		return
+	}
+	for i := 0; i < len(nums); i++ {
+		code := nums[i]
+		switch {
+		case code == 0:
+			t.curInv, t.curAccent, t.curDim = false, false, false
+		case code == 1:
+			t.curAccent = true
+			t.curDim = false
+		case code == 2 || code == 90:
+			// Dim / bright-black used by Fish for ghost autosuggestions
+			t.curDim = true
+			t.curAccent = false
+		case code == 22:
+			t.curAccent, t.curDim = false, false
+		case code == 7:
+			t.curInv = true
+		case code == 27:
+			t.curInv = false
+		case code == 39:
+			t.curAccent, t.curDim = false, false
+		case (code >= 31 && code <= 36) || (code >= 91 && code <= 96):
+			t.curAccent = true
+			t.curDim = false
+		case code == 38 || code == 48:
+			// Extended 256-color (38;5;n) or TrueColor (38;2;r;g;b)
+			if i+1 < len(nums) {
+				switch nums[i+1] {
+				case 5:
+					if i+2 < len(nums) && code == 38 {
+						pal := nums[i+2]
+						if pal == 8 || (pal >= 236 && pal <= 248) {
+							t.curDim, t.curAccent = true, false
+						} else if pal != 0 && pal != 7 && pal != 15 {
+							t.curAccent, t.curDim = true, false
+						}
+					}
+					i += 2
+				case 2:
+					if i+4 < len(nums) && code == 38 {
+						r, g, b := nums[i+2], nums[i+3], nums[i+4]
+						if r == g && g == b && r >= 60 && r <= 170 {
+							t.curDim, t.curAccent = true, false
+						} else {
+							t.curAccent, t.curDim = true, false
+						}
+					}
+					i += 4
+				}
 			}
 		}
 	}
 }
 
 func (t *TermScreen) execOSC(raw string) {
-	// 1. OSC 7 current working directory notifications ("7;file://host/path")
 	if strings.HasPrefix(raw, "7;file://") {
 		rest := strings.TrimPrefix(raw, "7;file://")
 		if slash := strings.IndexByte(rest, '/'); slash >= 0 {
@@ -351,7 +451,6 @@ func (t *TermScreen) execOSC(raw string) {
 		}
 		return
 	}
-	// 2. OSC 777 Webbench shell integration ("777;wb;<shell>;<active_cmd>;<pid>")
 	if strings.HasPrefix(raw, "777;wb;") {
 		parts := strings.Split(strings.TrimPrefix(raw, "777;wb;"), ";")
 		if len(parts) >= 1 && parts[0] != "" {
@@ -399,7 +498,7 @@ func (t *TermScreen) RenderHTML(alive bool) string {
 		}
 	}
 	if !alive {
-		b.WriteString("\n<span class=\"wb-sh-cmd\">[Shell process exited - click Restart to launch a new shell]</span>")
+		b.WriteString("\n<span class=\"wb-sh-cmd\">[Fish shell process exited - click Restart to launch a new fish session]</span>")
 	}
 	return b.String()
 }
@@ -441,6 +540,8 @@ func writeTermRow(b *strings.Builder, row []termCell, cursorCol int) {
 			cls = "wb-term-cursor"
 		} else if cell.inv {
 			cls = "wb-term-inv"
+		} else if cell.dim {
+			cls = "wb-term-dim"
 		} else if cell.accent {
 			cls = "wb-sh-cmd"
 		}
@@ -475,24 +576,23 @@ func clamp(v, lo, hi int) int {
 	return v
 }
 
-/* ---------- Persistent Interactive PTY Shell Session Manager ---------- */
+/* ---------- Persistent Interactive Fish PTY Session Manager ---------- */
 
 type ShellSession struct {
-	ID         string
-	mu         sync.Mutex
-	cmd        *exec.Cmd
-	master     *os.File
-	ttyName    string
-	screen     *TermScreen
-	shellName  string
-	fgComm     string
-	fgPID      int
-	cwd        string
-	alive      bool
-	subs       map[chan struct{}]struct{}
-	fsFile     string
-	stopMonCh  chan struct{}
-	rcDir      string
+	ID        string
+	mu        sync.Mutex
+	cmd       *exec.Cmd
+	master    *os.File
+	ttyName   string
+	screen    *TermScreen
+	shellName string
+	fgComm    string
+	fgPID     int
+	cwd       string
+	alive     bool
+	subs      map[chan struct{}]struct{}
+	fsFile    string
+	stopMonCh chan struct{}
 }
 
 type shellFrame struct {
@@ -519,9 +619,9 @@ func getOrStartShellSession(id, initialDir, fsFile string) (*ShellSession, error
 		initialDir = getShellCwd(id)
 	}
 	s := &ShellSession{
-		ID:   id,
-		cwd:  initialDir,
-		subs: make(map[chan struct{}]struct{}),
+		ID:     id,
+		cwd:    initialDir,
+		subs:   make(map[chan struct{}]struct{}),
 		fsFile: fsFile,
 	}
 	if err := s.spawn(); err != nil {
@@ -541,7 +641,52 @@ func closeShellSession(id string) {
 	}
 }
 
+func buildIsolatedFishEnv(fe *FishEnv) []string {
+	env := make([]string, 0, len(os.Environ())+6)
+	hasLang := false
+	origPath := os.Getenv("PATH")
+
+	for _, kv := range os.Environ() {
+		switch {
+		case strings.HasPrefix(kv, "TERM="),
+			strings.HasPrefix(kv, "SHELL="),
+			strings.HasPrefix(kv, "PATH="),
+			strings.HasPrefix(kv, "XDG_CONFIG_HOME="),
+			strings.HasPrefix(kv, "XDG_DATA_HOME="),
+			strings.HasPrefix(kv, "XDG_CACHE_HOME="),
+			strings.HasPrefix(kv, "fish_history="):
+			continue
+		case strings.HasPrefix(kv, "LANG="):
+			hasLang = true
+		}
+		env = append(env, kv)
+	}
+
+	pathVal := origPath
+	if strings.HasPrefix(fe.BinaryPath, fe.BinDir) {
+		pathVal = fe.BinDir + string(os.PathListSeparator) + origPath
+	}
+
+	env = append(env,
+		"TERM=xterm-256color",
+		"SHELL="+fe.BinaryPath,
+		"PATH="+pathVal,
+		"XDG_CONFIG_HOME="+fe.ConfigHome,
+		"XDG_DATA_HOME="+fe.DataHome,
+		"XDG_CACHE_HOME="+fe.CacheHome,
+	)
+	if !hasLang {
+		env = append(env, "LANG=en_US.UTF-8")
+	}
+	return env
+}
+
 func (s *ShellSession) spawn() error {
+	fe, err := ensureLocalFish(projectRoot)
+	if err != nil {
+		return err
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -550,30 +695,9 @@ func (s *ShellSession) spawn() error {
 		return err
 	}
 
-	shPath := userShellBinary()
-	shBase := filepath.Base(shPath)
-
-	args, extraEnv, rcDir := prepareInteractiveShellLaunch(shBase)
-	cmd := exec.Command(shPath, args...)
+	cmd := exec.Command(fe.BinaryPath, "-i")
 	cmd.Dir = s.cwd
-	env := make([]string, 0, len(os.Environ())+len(extraEnv)+4)
-	hasLang := false
-	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "TERM=") || strings.HasPrefix(kv, "PROMPT_EOL_MARK=") ||
-			(rcDir != "" && strings.HasPrefix(kv, "ZDOTDIR=")) {
-			continue
-		}
-		if strings.HasPrefix(kv, "LANG=") {
-			hasLang = true
-		}
-		env = append(env, kv)
-	}
-	env = append(env, "TERM=xterm", "SHELL="+shPath, "PROMPT_EOL_MARK=")
-	if !hasLang {
-		env = append(env, "LANG=en_US.UTF-8")
-	}
-	env = append(env, extraEnv...)
-	cmd.Env = env
+	cmd.Env = buildIsolatedFishEnv(fe)
 	cmd.Stdin = slave
 	cmd.Stdout = slave
 	cmd.Stderr = slave
@@ -594,11 +718,10 @@ func (s *ShellSession) spawn() error {
 	s.master = master
 	s.ttyName = ttyName
 	s.screen = newTermScreen(termDefaultRows, termDefaultCols)
-	s.shellName = shBase
-	s.fgComm = shBase
+	s.shellName = "fish"
+	s.fgComm = "fish"
 	s.fgPID = cmd.Process.Pid
 	s.alive = true
-	s.rcDir = rcDir
 	s.stopMonCh = make(chan struct{})
 
 	go s.readLoop(master, cmd, s.stopMonCh)
@@ -611,15 +734,9 @@ func (s *ShellSession) kill() {
 	master := s.master
 	cmd := s.cmd
 	stopCh := s.stopMonCh
-	rcDir := s.rcDir
 	s.master = nil
-	s.rcDir = ""
 	s.alive = false
 	s.mu.Unlock()
-
-	if rcDir != "" {
-		_ = os.RemoveAll(rcDir)
-	}
 
 	if stopCh != nil {
 		select {
@@ -648,7 +765,7 @@ func (s *ShellSession) WriteInput(data []byte) error {
 	alive := s.alive
 	s.mu.Unlock()
 	if !alive || m == nil {
-		return fmt.Errorf("shell is not running")
+		return fmt.Errorf("fish shell is not running")
 	}
 	_, err := m.Write(data)
 	go func() {
@@ -665,6 +782,7 @@ func (s *ShellSession) readLoop(master *os.File, cmd *exec.Cmd, stopCh chan stru
 		if n > 0 {
 			s.mu.Lock()
 			s.screen.Feed(buf[:n])
+			replies := s.screen.DrainReplies()
 			if s.screen.oscCwd != "" && s.screen.oscCwd != s.cwd {
 				s.cwd = s.screen.oscCwd
 				setShellCwd(s.ID, s.cwd)
@@ -683,6 +801,11 @@ func (s *ShellSession) readLoop(master *os.File, cmd *exec.Cmd, stopCh chan stru
 			}
 			s.notifyLocked()
 			s.mu.Unlock()
+
+			// Respond immediately to terminal queries like CSI 6n / DA so Fish never blocks
+			if len(replies) > 0 {
+				_, _ = master.Write(replies)
+			}
 		}
 		if err != nil {
 			break
@@ -692,7 +815,7 @@ func (s *ShellSession) readLoop(master *os.File, cmd *exec.Cmd, stopCh chan stru
 	s.mu.Lock()
 	if s.cmd == cmd {
 		s.alive = false
-		s.fgComm = s.shellName + " (exited)"
+		s.fgComm = "fish (exited)"
 		s.notifyLocked()
 	}
 	s.mu.Unlock()
@@ -764,7 +887,7 @@ func (s *ShellSession) snapshot() shellFrame {
 
 	procLabel := s.fgComm
 	if procLabel == "" {
-		procLabel = s.shellName
+		procLabel = "fish"
 	}
 	if s.alive && s.fgComm != "" && s.fgComm != s.shellName {
 		procLabel = fmt.Sprintf("%s -> %s", s.shellName, s.fgComm)
@@ -817,55 +940,9 @@ func shortenHome(p string) string {
 	return p
 }
 
-// prepareInteractiveShellLaunch injects lightweight OSC 7 (cwd) & OSC 777 (active shell/command)
-// hooks into zsh or bash while sourcing the user's real dotfiles untouched.
-func prepareInteractiveShellLaunch(shBase string) (args []string, extraEnv []string, tmpDir string) {
-	home, _ := os.UserHomeDir()
-	switch shBase {
-	case "zsh":
-		dir, err := os.MkdirTemp("", "wb-zsh-*")
-		if err != nil {
-			return []string{"-i"}, nil, ""
-		}
-		origZdot := os.Getenv("ZDOTDIR")
-		if origZdot == "" {
-			origZdot = home
-		}
-		zshenv := fmt.Sprintf(`[ -f %q/.zshenv ] && source %q/.zshenv`+"\n", origZdot, origZdot)
-		zshrc := fmt.Sprintf(`export ZDOTDIR=%q
-[ -f %q/.zshrc ] && source %q/.zshrc
-autoload -Uz add-zsh-hook 2>/dev/null || true
-__wb_precmd() { printf '\033]7;file://localhost%%s\007\033]777;wb;zsh;;%%d\007' "$PWD" "$$"; }
-__wb_preexec() { printf '\033]777;wb;zsh;%%s;%%d\007' "$1" "$$"; }
-if typeset -f add-zsh-hook >/dev/null 2>&1; then
-  add-zsh-hook precmd __wb_precmd
-  add-zsh-hook preexec __wb_preexec
-fi
-`, origZdot, origZdot, origZdot)
-		_ = os.WriteFile(filepath.Join(dir, ".zshenv"), []byte(zshenv), 0600)
-		_ = os.WriteFile(filepath.Join(dir, ".zshrc"), []byte(zshrc), 0600)
-		return []string{"-i"}, []string{"ZDOTDIR=" + dir}, dir
-
-	case "bash":
-		dir, err := os.MkdirTemp("", "wb-bash-*")
-		if err != nil {
-			return []string{"-i"}, nil, ""
-		}
-		rcPath := filepath.Join(dir, "bashrc")
-		bashrc := fmt.Sprintf(`[ -f %q/.bashrc ] && source %q/.bashrc
-PS0='\e]777;wb;bash;running;'$$'\a'
-PROMPT_COMMAND='printf "\033]7;file://localhost%%s\007\033]777;wb;bash;;%%d\007" "$PWD" "$$"'${PROMPT_COMMAND:+;$PROMPT_COMMAND}
-`, home, home)
-		_ = os.WriteFile(rcPath, []byte(bashrc), 0600)
-		return []string{"--rcfile", rcPath, "-i"}, nil, dir
-	}
-	return []string{"-i"}, nil, ""
-}
-
-/* ---------- HTTP Endpoints for Interactive PTY Shell ---------- */
+/* ---------- HTTP Endpoints for Interactive Fish PTY Shell ---------- */
 
 func mountShellEndpoints(mux *http.ServeMux, fsFile string) {
-	// Live SSE stream pushing coalesced terminal screen & active foreground shell updates
 	mux.HandleFunc("/api/shell/stream", func(w http.ResponseWriter, r *http.Request) {
 		flusher, ok := w.(http.Flusher)
 		if !ok {
@@ -906,7 +983,6 @@ func mountShellEndpoints(mux *http.ServeMux, fsFile string) {
 			case <-r.Context().Done():
 				return
 			case <-ch:
-				// Coalesce bursts at ~40fps so fast output streams smoothly
 				time.Sleep(22 * time.Millisecond)
 				select {
 				case <-ch:
@@ -919,7 +995,6 @@ func mountShellEndpoints(mux *http.ServeMux, fsFile string) {
 		}
 	})
 
-	// Raw keystroke / paste input written directly to the running PTY master
 	mux.HandleFunc("/api/shell/input", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -938,7 +1013,6 @@ func mountShellEndpoints(mux *http.ServeMux, fsFile string) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	// Control actions: Ctrl+C (SIGINT), Ctrl+D (EOF), Clear, Restart, Close
 	mux.HandleFunc("/api/shell/action", func(w http.ResponseWriter, r *http.Request) {
 		id := orDefault(r.URL.Query().Get("id"), "default")
 		op := r.URL.Query().Get("op")

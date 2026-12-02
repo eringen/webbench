@@ -171,6 +171,19 @@ func TestWebbenchBackendFeatures(t *testing.T) {
 }
 
 func TestInteractivePTYShell(t *testing.T) {
+	fe := projectFishPaths(projectRoot)
+	origHist, hadHist := []byte(nil), false
+	if b, err := os.ReadFile(fe.HistoryFile); err == nil {
+		origHist, hadHist = b, true
+	}
+	t.Cleanup(func() {
+		if hadHist {
+			_ = os.WriteFile(fe.HistoryFile, origHist, 0600)
+		} else {
+			_ = os.WriteFile(fe.HistoryFile, []byte(""), 0600)
+		}
+	})
+
 	tmpDir := t.TempDir()
 	fsPath := filepath.Join(tmpDir, "filesystem.md")
 
@@ -193,13 +206,28 @@ func TestInteractivePTYShell(t *testing.T) {
 		return shellFrame{}
 	}
 
-	// 1. Verify persistent environment variable across interactive commands
-	if err := sess.WriteInput([]byte("export WB_VAR=webbench_pty\r")); err != nil {
+	// 1. Verify fish-specific syntax & persistent state (even if host $SHELL is /bin/sh)
+	t.Setenv("SHELL", "/bin/sh")
+	if err := sess.WriteInput([]byte("set -gx WB_FISH_VAR webbench_fish_pty\r")); err != nil {
 		t.Fatalf("WriteInput failed: %v", err)
 	}
-	_ = sess.WriteInput([]byte("echo RESULT_$WB_VAR\r"))
-	snap := waitForText("RESULT_webbench_pty", 4*time.Second)
+	_ = sess.WriteInput([]byte("echo RESULT_$WB_FISH_VAR\r"))
+	snap := waitForText("RESULT_webbench_fish_pty", 5*time.Second)
 	t.Logf("Initial PTY title=%q subbar=%q", snap.Title, snap.Subbar)
+	if !strings.Contains(snap.Title, "fish") {
+		t.Fatalf("expected shell title to reflect fish, got %q", snap.Title)
+	}
+
+	// Verify project-local config.fish & fish_history live inside ./fish/
+	if !fileExists(fe.ConfigFile) {
+		t.Fatalf("expected project-local config.fish at %s", fe.ConfigFile)
+	}
+	_ = sess.WriteInput([]byte("history save\r"))
+	time.Sleep(150 * time.Millisecond)
+	histBytes, err := os.ReadFile(fe.HistoryFile)
+	if err != nil || !strings.Contains(string(histBytes), "WB_FISH_VAR") {
+		t.Fatalf("expected project-local fish_history at %s to contain WB_FISH_VAR, got: %q (err=%v)", fe.HistoryFile, string(histBytes), err)
+	}
 
 	// 2. Launch a foreground command (sleep) and verify the session reflects the running process,
 	// then interrupt it with Ctrl+C (\x03) and verify the shell recovers!

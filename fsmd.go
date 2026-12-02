@@ -632,18 +632,17 @@ func renderSystemWindow(r *http.Request, fsFile, kind string) string {
 		if initDir == "" {
 			initDir = getShellCwd(id)
 		}
-		sh := filepath.Base(userShellBinary())
 		actURL := func(op string) string {
 			return fmt.Sprintf("status post: /api/shell/action?id=%s&op=%s apply: text", id, op)
 		}
 		return wbui.Window(wbui.WindowSpec{
 			ID:         id,
 			Key:        "shell:" + id,
-			Title:      fmt.Sprintf("Webbench Shell: %s", sh),
+			Title:      "Webbench Shell: fish",
 			Width:      680,
 			Height:     370,
 			BodyClass:  "wb-shell-body",
-			SubbarInfo: fmt.Sprintf("[%s] %s", sh, shortenHome(initDir)),
+			SubbarInfo: fmt.Sprintf("[fish] %s", shortenHome(initDir)),
 			SubbarActions: []wbui.Node{
 				wbui.MiniButton("Ctrl+C", actURL("int")),
 				wbui.MiniButton("Ctrl+D", actURL("eof")),
@@ -651,9 +650,42 @@ func renderSystemWindow(r *http.Request, fsFile, kind string) string {
 				wbui.MiniButton("Restart", actURL("restart")),
 			},
 			Body: wbui.Raw(fmt.Sprintf(
-				`<pre class="wb-term-screen" id="term-%s" data-term="%s" data-dir="%s" tabindex="0" aria-label="Interactive Webbench Shell">Connecting to %s PTY...</pre>`,
-				id, id, htmlEscape(initDir), htmlEscape(sh),
+				`<pre class="wb-term-screen" id="term-%s" data-term="%s" data-dir="%s" tabindex="0" aria-label="Interactive Webbench Fish Shell">Starting project-local fish PTY...</pre>`,
+				id, id, htmlEscape(initDir),
 			)),
+		}).Render()
+
+	case "fishconfig", "fishhistory":
+		fe := projectFishPaths(projectRoot)
+		_ = ensureProjectFishConfig(fe)
+		targetFile := fe.ConfigFile
+		title := "MultiView: config.fish (./fish/config)"
+		key := "raw:fishconfig"
+		if kind == "fishhistory" {
+			targetFile = fe.HistoryFile
+			title = "MultiView: fish_history (./fish/data)"
+			key = "raw:fishhistory"
+		}
+		raw, _ := os.ReadFile(targetFile)
+		id := wbui.NextWindowID()
+		fileURL := "/api/file?path=" + url.QueryEscape(targetFile)
+		return wbui.Window(wbui.WindowSpec{
+			ID:            id,
+			Key:           key,
+			Title:         title,
+			RealPath:      targetFile,
+			RefreshTarget: "live-" + id,
+			RefreshURL:    fileURL,
+			RefreshMode:   "text",
+			Width:         620,
+			Height:        370,
+			SubbarInfo:    targetFile,
+			SubbarActions: []wbui.Node{
+				wbui.MiniButton("Edit", "windows edit-file: "+id),
+				wbui.MiniButton("Save", "windows save-file: "+id),
+				wbui.MiniButton("Reload", wbui.GetApply("live-"+id, fileURL, "text")),
+			},
+			Body: wbui.Raw(fmt.Sprintf(`<pre class="wb-doc-view" receiver="live-%s">%s</pre>`, id, htmlEscape(string(raw)))),
 		}).Render()
 
 	case "rawfs":
