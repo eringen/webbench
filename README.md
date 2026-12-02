@@ -57,6 +57,18 @@ The **GadTools Gallery** demonstrates the Go SDK's controls alongside **SysMonit
 
 ![GadTools Gallery form controls alongside SysMonitor's live resource gauges](docs/screenshots/apps.png)
 
+**Unpacker** previews an archive's contents with a destination drawer selected for extraction.
+
+![Unpacker showing a sample ZIP archive, its files, and the selected destination drawer](docs/screenshots/unpacker.png)
+
+**WBDocker** shows container status alongside CPU, RAM, and disk usage.
+
+![WBDocker Containers tab with live CPU, RAM, and disk usage](docs/screenshots/wbdocker-containers.png)
+
+The **Images** tab displays image sizes and removal controls.
+
+![WBDocker Images tab showing image names, IDs, sizes, and Remove buttons](docs/screenshots/wbdocker-images.png)
+
 The **login screen** gates access to the desktop and host operations.
 
 ![Webbench login screen with OS username and password fields](docs/screenshots/login.png)
