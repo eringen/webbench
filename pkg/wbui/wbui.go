@@ -278,19 +278,29 @@ func Readout(text string, whiteBg bool) Node {
 
 // Listview renders a recessed GadTools LISTVIEW_KIND table.
 func Listview(columns []string, rows [][]string) Node {
+	cells := make([][]Node, len(rows))
+	for i, row := range rows {
+		for _, value := range row {
+			cells[i] = append(cells[i], Text(value))
+		}
+	}
+	return ListviewNodes(columns, cells)
+}
+
+// ListviewNodes supports standard gadgets alongside text in list cells.
+func ListviewNodes(columns []string, rows [][]Node) Node {
 	var th, tb strings.Builder
 	for _, c := range columns {
 		th.WriteString("<th>" + esc(c) + "</th>")
 	}
-	for _, r := range rows {
+	for _, row := range rows {
 		tb.WriteString(`<tr class="wb-list-row">`)
-		for _, cell := range r {
-			tb.WriteString("<td>" + esc(cell) + "</td>")
+		for _, cell := range row {
+			tb.WriteString("<td>" + renderAll([]Node{cell}) + "</td>")
 		}
 		tb.WriteString("</tr>")
 	}
-	return Raw(fmt.Sprintf(`<div class="wb-listview"><table class="wb-list-table"><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>`,
-		th.String(), tb.String()))
+	return Raw(fmt.Sprintf(`<div class="wb-listview"><table class="wb-list-table"><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>`, th.String(), tb.String()))
 }
 
 // AlertBanner renders a high-contrast Intuition alert box.

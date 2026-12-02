@@ -159,6 +159,7 @@ func main() {
 func newHandler(fsFile, staticDir string) http.Handler {
 	mux := http.NewServeMux()
 	mountAuthEndpoints(mux, fsFile)
+	mux.HandleFunc("/api/docker", dockerHandler)
 	mux.HandleFunc("/api/unpack", unpackHandler)
 	mux.HandleFunc("/api/picker", pickerHandler)
 	appRegistry.Mount(mux, "/api/apps")
