@@ -40,6 +40,21 @@
       event.preventDefault();
       dialog.close(event.submitter?.value || 'ok');
     });
+    enableRequesterDrag(dialog);
+    dialog.addEventListener('keydown', event => event.stopPropagation());
+    document.body.append(dialog);
+    return new Promise(resolve => {
+      dialog.addEventListener('close', () => {
+        const ok = dialog.returnValue === 'ok';
+        dialog.remove();
+        resolve(input ? (ok ? input.value : null) : ok);
+      }, { once: true });
+      dialog.showModal();
+      if (input) { input.focus(); input.select(); }
+    });
+  }
+
+  function enableRequesterDrag(dialog) {
     const bar = $('.wb-ereq-titlebar', dialog);
     bar.onpointerdown = event => {
       if (event.button !== 0) return;
@@ -57,20 +72,61 @@
       bar.onlostpointercapture = () => { bar.onpointermove = null; };
       event.preventDefault();
     };
-    dialog.addEventListener('keydown', event => event.stopPropagation());
+  }
+
+  async function pickPath(mode, accept = () => true, initial = '') {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'wb-ereq';
+    dialog.setAttribute('aria-label', 'File browser');
+    dialog.innerHTML = `<header class="wb-ereq-titlebar"><strong class="wb-ereq-drag">File Browser</strong></header>
+      <div class="wb-ereq-body"><output></output><select size="12" aria-label="Drawer contents"></select></div>
+      <div class="wb-ereq-gadgets"><button class="wb-btn" data-parent>Parent</button><button class="wb-btn" data-open>Open</button><button class="wb-btn" data-choose>Choose</button><button class="wb-btn" data-cancel>Cancel</button></div>`;
+    const list = $('select', dialog);
+    let current, parent, result = null, revision = 0;
+    async function browse(path) {
+      const request = ++revision;
+      try {
+        const response = await fetch('/api/picker?path=' + encodeURIComponent(path));
+        if (!response.ok) throw Error(await response.text());
+        const data = await response.json();
+        if (request !== revision || !dialog.open) return;
+        current = data.path; parent = data.parent;
+        $('output', dialog).textContent = current;
+        list.replaceChildren();
+        for (const entry of data.entries) {
+          if (!entry.Directory && (mode === 'directory' || !accept(entry.Name))) continue;
+          const option = new Option(entry.Name + (entry.Directory ? '/' : ''), entry.Name);
+          option.dataset.dir = String(entry.Directory);
+          list.add(option);
+        }
+        list.selectedIndex = -1;
+      } catch (err) { if (dialog.open && request === revision) $('output', dialog).textContent = err.message; }
+    }
+    function choose(open) {
+      if (!current) return;
+      const item = list.selectedOptions[0];
+      const path = item ? current.replace(/\/$/, '') + '/' + item.value : current;
+      if (item?.dataset.dir === 'true' && (open || mode === 'file')) return browse(path);
+      if (mode === 'file' && !item) return;
+      result = path; dialog.close();
+    }
+    list.ondblclick = () => choose(true);
+    $('[data-open]', dialog).onclick = () => choose(true);
+    $('[data-choose]', dialog).onclick = () => choose(false);
+    $('[data-parent]', dialog).onclick = () => parent && browse(parent);
+    $('[data-cancel]', dialog).onclick = () => dialog.close();
+    enableRequesterDrag(dialog);
+    dialog.onkeydown = event => event.stopPropagation();
     document.body.append(dialog);
-    return new Promise(resolve => {
-      dialog.addEventListener('close', () => {
-        const ok = dialog.returnValue === 'ok';
-        dialog.remove();
-        resolve(input ? (ok ? input.value : null) : ok);
-      }, { once: true });
-      dialog.showModal();
-      if (input) { input.focus(); input.select(); }
-    });
+    dialog.showModal();
+    browse(initial);
+    await new Promise(resolve => dialog.addEventListener('close', resolve, {once:true}));
+    dialog.remove();
+    return result;
   }
 
   window.wbDialogs = {
+    pickPath,
     alert: message => requester('alert', message),
     confirm: message => requester('confirm', message),
     prompt: (message, initial) => requester('prompt', message, initial)

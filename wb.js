@@ -14,6 +14,34 @@
   const setStatus = (msg) => { const el = $('[receiver="status"]'); if (el) talkDOM.deliver(el, 'text:', [msg]); };
   const selectedEl = () => selected && $$(`[data-path="${CSS.escape(selected)}"]`)[0];
 
+  document.addEventListener('click', async event => {
+    const button = event.target.closest('[data-pick], [data-extract]');
+    const app = button?.closest('[data-unpacker]');
+    if (!app) return;
+    const source = $('[data-source]', app), dest = $('[data-dest]', app);
+    const result = $('[data-result]', app);
+    const buttons = $$('button', app);
+    buttons.forEach(b => { b.disabled = true; });
+    try {
+      if (button.dataset.pick) {
+        const mode = button.dataset.pick;
+        const path = await wbDialogs.pickPath(mode, name => /\.(tar|zip|gz|tgz)$/i.test(name));
+        if (!path) return;
+        if (mode === 'directory') { dest.value = path; return; }
+        source.value = path;
+      }
+      const extract = button.hasAttribute('data-extract');
+      if (!source.value || (extract && !dest.value)) {
+        result.textContent = 'Choose an archive and a destination drawer.';
+        return;
+      }
+      const query = new URLSearchParams({source:source.value, dest:dest.value});
+      const response = await fetch('/api/unpack?' + query, {method:extract ? 'POST' : 'GET'});
+      result.textContent = await response.text();
+    } catch (err) { result.textContent = err.message; }
+    finally { buttons.forEach(b => { b.disabled = false; }); }
+  });
+
   const syncSelectionClasses = () => {
     $$('.wb-icon, .wb-list-row').forEach((el) => el.classList.toggle('selected', selected !== null && el.dataset.path === selected));
   };
