@@ -2,7 +2,7 @@
 
 An Amiga-inspired desktop for your browser, backed by your real macOS or Linux machine. Browse drives and folders, edit files, open an interactive fish terminal, and build desktop apps with the included Go SDK.
 
-Webbench ships as a **single executable** containing the desktop frontend, Topaz fonts, talkDOM, UI components, and a platform-specific fish shell. No separate frontend build, CDN access, or fish installation is needed to use the desktop.
+Webbench ships as a **single executable** containing the desktop frontend, Topaz fonts, talkDOM, UI components, a statically linked Git engine (`go-git`), and a platform-specific fish shell. No separate frontend build, CDN access, git binary, or fish installation is needed to use the desktop.
 
 ![Webbench desktop with a sample home drawer and the embedded fish terminal](docs/screenshots/desktop.png)
 
@@ -15,6 +15,7 @@ Webbench ships as a **single executable** containing the desktop frontend, Topaz
 - **Use a real terminal.** The embedded fish shell runs in a PTY with interactive programs, completion, command history, keyboard shortcuts, and streamed terminal output.
 - **Monitor the host.** See live memory usage in the desktop bar and open the included SysMonitor app.
 - **Unpack archives.** Browse archive contents and extract files into a selected drawer with Unpacker.
+- **Manage NixOS.** When running on NixOS, use **NixOS Config** to create or edit system configurations with a GUI or raw `.nix` editor, inspect and switch/roll back system generations, clone or pull configuration repos with the statically linked Git engine, and run `nixos-rebuild`.
 - **Manage Docker.** Use WBDocker to inspect containers, resource usage, and image sizes, start or stop containers, remove images, and prune unused resources.
 - **Build desktop tools.** Compose windows, forms, tabs, buttons, and other GadTools-inspired controls with `pkg/wbui`. The GadTools Gallery demonstrates the components.
 
@@ -26,10 +27,23 @@ Double-click the **Apps** drawer on the desktop, then double-click an app to ope
 
 | App | Purpose |
 | --- | --- |
+| **NixOS Config** | Detect NixOS, create/edit configurations via GUI or raw `.nix` files, manage generations, clone/pull Git config repos, and run `nixos-rebuild`. |
 | **Unpacker** | Preview and extract TAR, ZIP, GZ, TAR.GZ, and TGZ archives. |
 | **WBDocker** | Manage containers and images across configured Docker contexts. |
 | **SysMonitor** | View host information, live memory usage, and mounted-volume capacity. |
 | **GadTools Gallery** | Explore the shared UI components and Go SDK controls. |
+
+### NixOS Config
+
+**NixOS Config** automatically detects NixOS hosts via `/etc/NIXOS` and reads release metadata from `/etc/os-release`. On non-NixOS hosts, system rebuild and generation switching are disabled with a warning banner while the GUI config builder, `.nix` file editor, and embedded Git client remain available for previewing and preparing configurations.
+
+- **Overview & Rebuild** displays host NixOS status, active generation, config directory mode (`flake.nix` vs `configuration.nix`), and lets you run `nixos-rebuild` (`switch`, `boot`, `test`, `dry-build`, `dry-activate`) with an optional flake target and `--upgrade`, `--impure`, or `--show-trace` flags.
+- **GUI Config** parses existing `configuration.nix` / `webbench.nix` settings and provides GadTools controls for hostname, time zone, locale, `system.stateVersion`, bootloader (`systemd-boot`, `grub`, `none`), NetworkManager, OpenSSH, firewall, Docker, PipeWire, Flakes, unfree packages, auto-upgrade, and `environment.systemPackages`, with **Save Config** and **Save & Rebuild**.
+- **Nix Files** lists `.nix` files in the active configuration directory and lets you create or edit any `.nix` file directly.
+- **Generations** lists previous NixOS system builds (via `nixos-rebuild list-generations --json` with fallback to `/nix/var/nix/profiles/system-*-link`), letting you **Switch** to a specific generation, **Rollback Previous**, or **Collect Garbage** (`nix-collect-garbage -d`).
+- **Git Repo** uses a **statically linked pure-Go Git implementation (`go-git`)** compiled directly into Webbench—no external `git` binary is required. Inspect branch/commit status and recent commits, **Clone Repo** (with optional branch and HTTPS access token), **Pull Latest**, or **Pull & Rebuild**.
+
+System rebuilds, config writes, generation switches, rollbacks, garbage collection, and repository clones use Webbench's system confirmation requesters. Performing host rebuilds or writing to `/etc/nixos` requires an account with the necessary permissions on the NixOS host.
 
 ### Unpacker
 
@@ -77,11 +91,11 @@ Screenshots were captured from the running application using a temporary local p
 
 ## Quick start
 
-Build from the repository using Go 1.22 or later:
+Build from the repository using Go 1.24 or later:
 
 ```sh
-CGO_ENABLED=0 go build -trimpath -o webbench .
-./webbench
+make build
+./dist/webbench
 ```
 
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in with the **OS account that owns the Webbench process**. Run Webbench as your ordinary user, from a directory you own and can write to.
@@ -97,20 +111,16 @@ The default listener is loopback-only. On first launch, Webbench generates `file
 
 ## Build for macOS and Linux
 
-Embedded fish payloads are included for these four targets. Run the commands from the repository root:
+Embedded fish payloads and statically linked Git (`go-git`) are included for all four targets. Use the included [Makefile](Makefile) from the repository root to build optimized, stripped binaries into `dist/`:
 
 ```sh
-# Linux / NixOS: x86-64
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o webbench-linux-amd64 .
+# Build all Linux (statically linked) and macOS binaries
+make all
 
-# Linux / NixOS: ARM64
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o webbench-linux-arm64 .
-
-# macOS: Apple Silicon
-CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o webbench-darwin-arm64 .
-
-# macOS: Intel
-CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o webbench-darwin-amd64 .
+# Or build by platform
+make linux   # dist/webbench-linux-amd64, dist/webbench-linux-arm64
+make macos   # dist/webbench-darwin-amd64, dist/webbench-darwin-arm64
+make build   # dist/webbench (current host)
 ```
 
 Copy the matching executable to the target machine. The build embeds the assets as they exist at compile time; rebuild after changing the frontend or embedded shell payloads.
@@ -214,4 +224,4 @@ Tests cover backend operations, UI components, and authentication/session contro
 
 ## Credits
 
-Webbench's visual language is inspired by AmigaOS 3.1, Intuition, and GadTools. It includes Topaz fonts from [rewtnull/amigafonts](https://github.com/rewtnull/amigafonts), [talkDOM](https://talkdom.org), and the [fish shell](https://fishshell.com).
+Webbench's visual language is inspired by AmigaOS 3.1, Intuition, and GadTools. It includes Topaz fonts from [rewtnull/amigafonts](https://github.com/rewtnull/amigafonts), [talkDOM](https://talkdom.org), [go-git](https://github.com/go-git/go-git), and the [fish shell](https://fishshell.com).
