@@ -17,13 +17,21 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-git/go-billy/v5/osfs"
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v5/plumbing/transport/client"
 	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
+	"github.com/go-git/go-git/v5/plumbing/transport/server"
 
 	"webbench/pkg/wbui"
 )
+
+func init() {
+	// Ensure even local file:// clones/pulls use pure-Go go-git without spawning external git-upload-pack.
+	client.InstallProtocol("file", server.NewClient(server.NewFilesystemLoader(osfs.New("/"))))
+}
 
 const nixosReceiver = "wb-nixos-content"
 
@@ -145,7 +153,8 @@ func nixosRootPath(rel string) string {
 }
 
 func isNixOSHost() bool {
-	return fileExists(nixosRootPath("/etc/NIXOS"))
+	st, err := os.Stat(nixosRootPath("/etc/NIXOS"))
+	return err == nil && st.Mode().IsRegular()
 }
 
 func defaultNixOSConfigDir() string {
@@ -533,8 +542,7 @@ func cloneNixOSGitRepo(ctx context.Context, repoURL, branch, targetDir, token st
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	opts := &gogit.CloneOptions{
-		URL:   repoURL,
-		Depth: 50,
+		URL: repoURL,
 	}
 	if auth := gitBasicAuth(token); auth != nil {
 		opts.Auth = auth

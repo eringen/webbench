@@ -16,11 +16,15 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/object"
 )
 
-func setupFakeNixOSRoot(t *testing.T, withNixOS bool) string {
+func setupFakeNixOSRoot(t *testing.T, withNixOS bool) (string, string) {
 	t.Helper()
 	root := t.TempDir()
 	t.Setenv("WEBBENCH_NIXOS_TEST_ROOT", root)
-	if err := os.MkdirAll(filepath.Join(root, "etc", "nixos"), 0755); err != nil {
+	cfgDir := filepath.Join(root, "nixos-config")
+	if err := os.MkdirAll(cfgDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "etc"), 0755); err != nil {
 		t.Fatal(err)
 	}
 	if withNixOS {
@@ -31,20 +35,20 @@ func setupFakeNixOSRoot(t *testing.T, withNixOS bool) string {
 			t.Fatal(err)
 		}
 	}
-	return root
+	return root, cfgDir
 }
 
 func TestNixOSDetectionAndGenerations(t *testing.T) {
-	setupFakeNixOSRoot(t, false)
+	_, cfgDir := setupFakeNixOSRoot(t, false)
 	if isNixOSHost() {
 		t.Fatal("expected isNixOSHost() == false without /etc/NIXOS")
 	}
-	htmlNoNix := renderNixOSApp(context.Background(), nixosViewState{}).Render()
+	htmlNoNix := renderNixOSApp(context.Background(), nixosViewState{ConfigDir: cfgDir}).Render()
 	if !strings.Contains(htmlNoNix, "NixOS not detected") {
 		t.Fatalf("expected non-NixOS banner, got: %s", htmlNoNix)
 	}
 
-	root := setupFakeNixOSRoot(t, true)
+	root, cfgDir := setupFakeNixOSRoot(t, true)
 	if !isNixOSHost() {
 		t.Fatal("expected isNixOSHost() == true with /etc/NIXOS")
 	}
@@ -161,7 +165,7 @@ func TestNixOSStaticallyLinkedGitCloneAndPull(t *testing.T) {
 	commitFile("configuration.nix", "{ ... }: { networking.hostName = \"v1\"; }\n", "initial nixos config")
 
 	cloneDir := filepath.Join(t.TempDir(), "nixos-clone")
-	msg, err := cloneNixOSGitRepo(context.Background(), srcDir, "", cloneDir, "")
+	msg, err := cloneNixOSGitRepo(context.Background(), filepath.Join(srcDir, ".git"), "", cloneDir, "")
 	if err != nil {
 		t.Fatalf("cloneNixOSGitRepo failed: %v", err)
 	}
@@ -189,8 +193,7 @@ func TestNixOSStaticallyLinkedGitCloneAndPull(t *testing.T) {
 }
 
 func TestNixOSActionEndpointsAuthAndSave(t *testing.T) {
-	root := setupFakeNixOSRoot(t, true)
-	cfgDir := filepath.Join(root, "etc", "nixos")
+	_, cfgDir := setupFakeNixOSRoot(t, true)
 	app := newNixOSApp()
 
 	// Unauthenticated POST must be forbidden
