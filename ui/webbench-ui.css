@@ -565,3 +565,7 @@ input[readonly], input[type="range"] { cursor: var(--wb-arrow-cursor), default; 
   max-height: 200px;
   overflow: auto;
 }
+.wb-nix-editor {
+  min-height: 200px;
+  height: 220px;
+}

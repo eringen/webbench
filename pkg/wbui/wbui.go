@@ -125,10 +125,22 @@ type Tab struct {
 
 // Tabs renders an interactive Amiga folder-tab container wired via talkDOM ui-tab:.
 func Tabs(id string, tabs ...Tab) Node {
+	return TabsActive(id, "", tabs...)
+}
+
+// TabsActive renders an interactive Amiga folder-tab container with activeKey initially selected.
+func TabsActive(id, activeKey string, tabs ...Tab) Node {
 	var bar, panels strings.Builder
+	hasMatch := false
+	for _, t := range tabs {
+		if activeKey != "" && t.Key == activeKey {
+			hasMatch = true
+			break
+		}
+	}
 	for i, t := range tabs {
 		act := ""
-		if i == 0 {
+		if (hasMatch && t.Key == activeKey) || (!hasMatch && i == 0) {
 			act = " active"
 		}
 		bar.WriteString(fmt.Sprintf(

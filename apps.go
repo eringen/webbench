@@ -12,6 +12,7 @@ import (
 
 func buildAppRegistry() *wbui.Registry {
 	reg := wbui.NewRegistry()
+	reg.Register(newNixOSApp())
 	reg.Register(newWBDockerApp())
 	reg.Register(newUnpackerApp())
 	reg.Register(newSysMonitorApp())
