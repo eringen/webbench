@@ -70,20 +70,50 @@
     let settings = { tabSize: 2, insertSpaces: true, wordWrap: false, lineNumbers: true, autoSave: false, showHidden: false, shell: 'fish (project-local)' };
     const expanded = new Set([workspace]);
     const dirCache = new Map();
-    const tabs = []; // { path, name, content, savedContent }
+    const tabs = []; // { path, name, content, savedContent, cursor, scroll }
     let activePath = null;
     let showingSettings = false;
     let autoSaveTimer = null;
+    let persistTimer = null;
+    let activeSideTab = 'explorer';
+    let restoring = false;
 
     const setStatus = (msg) => { if (statusEl) statusEl.textContent = msg; };
     const activeTab = () => tabs.find((t) => t.path === activePath) || null;
 
-    const persistState = () => {
+    const sendStateNow = () => {
+      if (restoring) return;
+      const cur = activeTab();
+      if (cur) { cur.cursor = ta.selectionStart || 0; cur.scroll = ta.scrollTop || 0; }
+      const drafts = {}, cursor = {}, scroll = {};
+      for (const t of tabs) {
+        if (t.content !== t.savedContent) drafts[t.path] = t.content;
+        if (t.cursor) cursor[t.path] = t.cursor;
+        if (t.scroll) scroll[t.path] = t.scroll;
+      }
       fetch('/api/wbcode/state', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ workspace, openFiles: tabs.map((t) => t.path), active: activePath || '' })
+        body: JSON.stringify({
+          workspace,
+          openFiles: tabs.map((t) => t.path),
+          active: activePath || '',
+          expanded: [...expanded],
+          termOpen: termPane ? !termPane.hidden : true,
+          sideTab: activeSideTab,
+          searchQuery: searchIn?.value || '',
+          drafts,
+          cursor,
+          scroll
+        })
       }).catch(() => {});
+    };
+
+    const persistState = (debounced = false) => {
+      if (restoring) return;
+      clearTimeout(persistTimer);
+      if (debounced) persistTimer = setTimeout(sendStateNow, 350);
+      else sendStateNow();
     };
 
     const applyEditorSettings = () => {
@@ -157,6 +187,8 @@
     };
 
     const selectTab = (path, jumpLine) => {
+      const prev = activeTab();
+      if (prev) { prev.cursor = ta.selectionStart || 0; prev.scroll = ta.scrollTop || 0; }
       const tab = tabs.find((t) => t.path === path);
       if (!tab) return;
       activePath = path;
@@ -165,7 +197,6 @@
       ta.disabled = false;
       renderEditorView();
       renderTabs();
-      persistState();
       if (jumpLine && jumpLine > 1) {
         const lines = ta.value.split('\n');
         let offset = 0;
@@ -173,9 +204,14 @@
         ta.focus();
         ta.setSelectionRange(offset, offset);
         ta.scrollTop = Math.max(0, (jumpLine - 4) * 16);
-        syncScroll();
-        updateCursorInfo();
+      } else {
+        const pos = Math.min(tab.cursor || 0, ta.value.length);
+        ta.setSelectionRange(pos, pos);
+        ta.scrollTop = tab.scroll || 0;
       }
+      syncScroll();
+      updateCursorInfo();
+      persistState();
     };
 
     const openFile = async (path, jumpLine) => {
@@ -204,6 +240,7 @@
         if (!res.ok) throw new Error(msg);
         tab.savedContent = tab.content;
         renderTabs();
+        persistState();
         setStatus(msg);
       } catch (err) {
         setStatus('Save failed: ' + err.message);
@@ -268,12 +305,14 @@
       gutterEl.scrollTop = ta.scrollTop;
     };
 
-    ta.addEventListener('scroll', syncScroll);
+    ta.addEventListener('scroll', () => { syncScroll(); persistState(true); });
     ta.addEventListener('input', () => {
       const tab = activeTab();
       if (tab) {
         tab.content = ta.value;
+        tab.cursor = ta.selectionStart || 0;
         renderTabs();
+        persistState(true);
         if (settings.autoSave) {
           clearTimeout(autoSaveTimer);
           autoSaveTimer = setTimeout(saveActiveFile, 800);
@@ -281,8 +320,8 @@
       }
       renderEditorView();
     });
-    ta.addEventListener('keyup', updateCursorInfo);
-    ta.addEventListener('click', updateCursorInfo);
+    ta.addEventListener('keyup', () => { updateCursorInfo(); persistState(true); });
+    ta.addEventListener('click', () => { updateCursorInfo(); persistState(true); });
     ta.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
@@ -335,14 +374,17 @@
     };
 
     searchIn?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } });
+    searchIn?.addEventListener('input', () => persistState(true));
 
     root.addEventListener('click', async (e) => {
       const sideBtn = e.target.closest('[data-wbc-side]');
       if (sideBtn) {
         const key = sideBtn.dataset.wbcSide;
+        activeSideTab = key;
         $$('[data-wbc-side]', root).forEach((b) => b.classList.toggle('active', b.dataset.wbcSide === key));
         $$('[data-wbc-side-panel]', root).forEach((p) => p.classList.toggle('active', p.dataset.wbcSidePanel === key));
         if (key === 'search') searchIn?.focus();
+        persistState();
         return;
       }
       const treeItem = e.target.closest('[data-tree-path]');
@@ -352,6 +394,7 @@
           if (expanded.has(p)) expanded.delete(p);
           else { expanded.add(p); await loadDir(p).catch(() => {}); }
           renderTree();
+          persistState();
         } else {
           await openFile(p);
           renderTree();
@@ -445,7 +488,7 @@
           await quickOpen();
           break;
         case 'toggle-term':
-          if (termPane) termPane.hidden = !termPane.hidden;
+          if (termPane) { termPane.hidden = !termPane.hidden; persistState(); }
           break;
         case 'settings':
           showSettingsPane(!showingSettings);
@@ -456,14 +499,58 @@
       }
     });
 
-    // Bootstrap isolated settings + workspace tree
+    // Bootstrap isolated settings + restore last saved state from ./wbcode/data/state.json
     (async () => {
+      restoring = true;
       try {
-        const sr = await fetch('/api/wbcode/settings');
-        if (sr.ok) settings = await sr.json();
-      } catch (_) {}
-      applyEditorSettings();
-      await refreshWorkspace();
+        const [sr, str] = await Promise.all([
+          fetch('/api/wbcode/settings').catch(() => null),
+          fetch('/api/wbcode/state').catch(() => null)
+        ]);
+        if (sr?.ok) settings = await sr.json();
+        applyEditorSettings();
+        let savedState = null;
+        if (str?.ok) savedState = await str.json();
+        if (savedState) {
+          if (savedState.workspace) {
+            workspace = savedState.workspace;
+            root.dataset.workspace = workspace;
+            if (wsPathEl) wsPathEl.textContent = workspace;
+          }
+          expanded.clear();
+          expanded.add(workspace);
+          if (Array.isArray(savedState.expanded)) {
+            for (const d of savedState.expanded) if (d) expanded.add(d);
+          }
+          if (typeof savedState.termOpen === 'boolean' && termPane) {
+            termPane.hidden = !savedState.termOpen;
+          }
+          if (savedState.sideTab === 'search' || savedState.sideTab === 'explorer') {
+            activeSideTab = savedState.sideTab;
+            $$('[data-wbc-side]', root).forEach((b) => b.classList.toggle('active', b.dataset.wbcSide === activeSideTab));
+            $$('[data-wbc-side-panel]', root).forEach((p) => p.classList.toggle('active', p.dataset.wbcSidePanel === activeSideTab));
+          }
+          if (searchIn && savedState.searchQuery) searchIn.value = savedState.searchQuery;
+        }
+        await refreshWorkspace();
+        if (savedState && Array.isArray(savedState.openFiles)) {
+          for (const f of savedState.openFiles) {
+            if (!f) continue;
+            await openFile(f);
+            const t = tabs.find((x) => x.path === f);
+            if (t) {
+              if (savedState.drafts && typeof savedState.drafts[f] === 'string') t.content = savedState.drafts[f];
+              if (savedState.cursor && typeof savedState.cursor[f] === 'number') t.cursor = savedState.cursor[f];
+              if (savedState.scroll && typeof savedState.scroll[f] === 'number') t.scroll = savedState.scroll[f];
+            }
+          }
+          const target = savedState.active && tabs.some((t) => t.path === savedState.active) ? savedState.active : tabs[0]?.path;
+          if (target) selectTab(target);
+        }
+        renderTree();
+      } finally {
+        restoring = false;
+      }
     })();
   }
 

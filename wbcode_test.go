@@ -44,6 +44,23 @@ func TestWBCodeIsolatedSettingsAndHostFilesystem(t *testing.T) {
 		t.Fatalf("unexpected settings response: %+v (%v)", gotCfg, err)
 	}
 
+	// 1b. Last session data (tabs, drafts, cursor, scroll, search) persists in <projectRoot>/wbcode/data/state.json
+	statePayload := `{"workspace":"` + wsDir + `","openFiles":["` + sampleFile + `"],"active":"` + sampleFile + `","expanded":["` + wsDir + `"],"termOpen":false,"sideTab":"search","searchQuery":"hello","drafts":{"` + sampleFile + `":"unsaved draft"},"cursor":{"` + sampleFile + `":12},"scroll":{"` + sampleFile + `":48}}`
+	recStPost := httptest.NewRecorder()
+	handler.ServeHTTP(recStPost, httptest.NewRequest(http.MethodPost, "/api/wbcode/state", strings.NewReader(statePayload)))
+	if recStPost.Code != http.StatusNoContent {
+		t.Fatalf("POST /api/wbcode/state failed: %d", recStPost.Code)
+	}
+	if !fileExists(filepath.Join(tmpRoot, "wbcode", "data", "state.json")) {
+		t.Fatal("expected isolated state.json under ./wbcode/data/")
+	}
+	recStGet := httptest.NewRecorder()
+	handler.ServeHTTP(recStGet, httptest.NewRequest(http.MethodGet, "/api/wbcode/state", nil))
+	var gotSt wbCodeState
+	if err := json.Unmarshal(recStGet.Body.Bytes(), &gotSt); err != nil || gotSt.Active != sampleFile || gotSt.SideTab != "search" || gotSt.TermOpen == nil || *gotSt.TermOpen || gotSt.Drafts[sampleFile] != "unsaved draft" || gotSt.Cursor[sampleFile] != 12 || gotSt.Scroll[sampleFile] != 48 || gotSt.SearchQuery != "hello" {
+		t.Fatalf("unexpected restored state: %+v (%v)", gotSt, err)
+	}
+
 	// 2. Host filesystem tree listing
 	recTree := httptest.NewRecorder()
 	handler.ServeHTTP(recTree, httptest.NewRequest(http.MethodGet, "/api/wbcode/tree?path="+url.QueryEscape(wsDir), nil))

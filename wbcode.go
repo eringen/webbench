@@ -28,9 +28,16 @@ type wbCodeSettings struct {
 }
 
 type wbCodeState struct {
-	Workspace string   `json:"workspace"`
-	OpenFiles []string `json:"openFiles"`
-	Active    string   `json:"active"`
+	Workspace   string            `json:"workspace"`
+	OpenFiles   []string          `json:"openFiles"`
+	Active      string            `json:"active"`
+	Expanded    []string          `json:"expanded,omitempty"`
+	TermOpen    *bool             `json:"termOpen,omitempty"`
+	SideTab     string            `json:"sideTab,omitempty"`
+	SearchQuery string            `json:"searchQuery,omitempty"`
+	Drafts      map[string]string `json:"drafts,omitempty"`
+	Cursor      map[string]int    `json:"cursor,omitempty"`
+	Scroll      map[string]int    `json:"scroll,omitempty"`
 }
 
 type wbCodePaths struct {
@@ -92,6 +99,15 @@ func ensureWBCodeStorage(root string) (wbCodePaths, error) {
 	if !fileExists(p.SettingsFile) {
 		b, _ := json.MarshalIndent(defaultWBCodeSettings(), "", "  ")
 		_ = os.WriteFile(p.SettingsFile, append(b, '\n'), 0644)
+	}
+	if !fileExists(p.StateFile) {
+		t := true
+		ws := root
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			ws = home
+		}
+		b, _ := json.MarshalIndent(wbCodeState{Workspace: ws, TermOpen: &t, SideTab: "explorer"}, "", "  ")
+		_ = os.WriteFile(p.StateFile, append(b, '\n'), 0644)
 	}
 	return p, nil
 }
@@ -509,7 +525,7 @@ func mountWBCodeEndpoints(mux *http.ServeMux) {
 			_ = json.NewEncoder(w).Encode(loadWBCodeState(projectRoot))
 		case http.MethodPost:
 			var st wbCodeState
-			if err := json.NewDecoder(io.LimitReader(r.Body, 64*1024)).Decode(&st); err != nil {
+			if err := json.NewDecoder(io.LimitReader(r.Body, 4*1024*1024)).Decode(&st); err != nil {
 				http.Error(w, "invalid state JSON", http.StatusBadRequest)
 				return
 			}
