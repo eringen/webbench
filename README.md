@@ -11,7 +11,7 @@ Webbench ships as a **single executable** containing the desktop frontend, Topaz
 ## What you can do
 
 - **Explore your machine.** Open mounted drives, your home drawer, and registered apps from the desktop.
-- **Work with real files.** Create, rename, duplicate, edit, and delete files and folders. MultiView displays text, images (`PNG`, `JPEG`, `GIF`, `WebP`, `BMP`, `ICO`, `AVIF`, `SVG` with Fit / 1:1 zoom), and binary previews; watched directories refresh when files change outside Webbench.
+- **Work with real files.** Create, rename, duplicate, edit, **download** (**Icons → Download**), and delete files and folders. **MultiView** displays text, images (`PNG`, `JPEG`, `GIF`, `WebP`, `BMP`, `ICO`, `AVIF`, `SVG` with Fit / 1:1 zoom, `BUSY` loading indicator, and `[WxH]` pixel dimensions), and binary previews; watched directories refresh when files change outside Webbench.
 - **Use a real terminal.** The embedded fish shell runs in a PTY with full-screen TUI support (`vim`, `nvim`, `htop`, `less` via alternate screen buffer, scroll regions, and automatic window resize), distinct theme-aware colors for folders/files/executables/symlinks/archives, completion, command history, and streamed output.
 - **Code in the browser (WBCode).** Open **WBCode** for a statically linked, zero-dependency browser IDE with a host-filesystem Explorer, multi-tab syntax-highlighted editor, workspace search, isolated `./wbcode/` settings, and an integrated project-local `fish` terminal.
 - **Browse via host network (WBBrowser & Chromium).** Open **WBBrowser** for a 100% statically linked, zero-dependency host-network proxy browser with complete cookie, storage, settings, and anti-SSRF host isolation (`./browser/`), or open **Chromium** for a full headless Chromium instance rendered over CDP into a WebGL/2D Canvas viewport (`./chromium/`).
@@ -48,7 +48,7 @@ Double-click the **Apps** drawer on the desktop, then double-click an app to ope
 **WBCode** is a VS Code-style browser IDE statically linked directly into the `webbench` binary with zero external dependencies (no Node.js, Electron, or CDN required).
 
 - **Host Filesystem Workspace**: Open any host folder via the shared File Browser, browse a collapsible Explorer tree, create files/folders, edit multiple files in tabs with line numbers and syntax highlighting, use Quick Open (`Ctrl/Cmd+P`), Save (`Ctrl/Cmd+S`), and run workspace-wide search.
-- **Project-Local Isolated Storage**: All settings and workspace state live under `./wbcode/config/settings.json`, `./wbcode/data/state.json`, and `./wbcode/cache/` (relative to `-project`), never touching `~/.config/Code` or `~/.vscode`.
+- **Project-Local Isolated Storage & Hot-Exit**: All settings and full workspace session state (open tabs, unsaved drafts, cursor/scroll positions, expanded folders, search query, and terminal state) live under `./wbcode/config/settings.json`, `./wbcode/data/state.json`, and `./wbcode/cache/` (relative to `-project`), never touching `~/.config/Code` or `~/.vscode`.
 - **Integrated Local Fish Terminal**: The built-in terminal pane uses Webbench's embedded, project-isolated `fish` PTY shell anchored to the active workspace directory.
 
 ### WBBrowser
@@ -119,6 +119,14 @@ WBDocker discovers the Docker contexts configured for the account running Webben
 Stopping containers, removing images, and pruning use Webbench's system confirmation requesters.
 
 The Docker executable must be available on the Webbench process's `PATH`, and its account must have access to the selected daemon. If the executable is missing, the app displays **docker not installed**. Connection failures and unavailable resource statistics appear inside the app.
+
+### WBTask
+
+**WBTask** is a host task manager built exclusively with Go standard library packages and `ps` (supporting both macOS BSD `ps` and Linux `ps` with automatic fallback).
+
+- **Live Host Overview**: Auto-polls every 3 seconds to display CPU load and host RAM gauges alongside total, running, sleeping, stopped, and zombie task counts.
+- **CPU & Memory Sorting + Filtering**: One-click **Quick Sort** buttons (`CPU %`, `MEM %`, `RSS`, `PID`, `Name`) toggle descending/ascending order immediately, alongside keyword filtering (name, command, user, PID), `All Tasks` / `My Tasks` scope, and a full-height process list that resizes dynamically with the window.
+- **Process Inspector & Signals**: Click **Info** on any process to inspect its PPID, full command line, RSS, and elapsed time, and send `SIGTERM`, `SIGKILL`, `SIGSTOP`, or `SIGCONT` gated by Webbench confirmation requesters (with built-in protection against signaling PID `<= 1` or Webbench's own process).
 
 ## Screenshots
 
