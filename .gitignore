@@ -1,9 +1,10 @@
 /webbench
 /webbench-*
 /dist/
+/filesystem.md
+/fish/
 /browser/
 /chromium/
 /wbcode/
-/fish/.bin/
-/fish/cache/
+.DS_Store
 *.tmp
