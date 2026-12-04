@@ -18,6 +18,7 @@ func buildAppRegistry() *wbui.Registry {
 	reg.Register(newNixOSApp())
 	reg.Register(newSSHManagerApp())
 	reg.Register(newWBDockerApp())
+	reg.Register(newWBTaskApp())
 	reg.Register(newUnpackerApp())
 	reg.Register(newSysMonitorApp())
 	reg.Register(newGadToolsGalleryApp())

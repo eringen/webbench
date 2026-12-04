@@ -17,6 +17,7 @@ Webbench ships as a **single executable** containing the desktop frontend, Topaz
 - **Browse via host network (WBBrowser & Chromium).** Open **WBBrowser** for a 100% statically linked, zero-dependency host-network proxy browser with complete cookie, storage, settings, and anti-SSRF host isolation (`./browser/`), or open **Chromium** for a full headless Chromium instance rendered over CDP into a WebGL/2D Canvas viewport (`./chromium/`).
 - **Manage SSH keys & daemon.** Use **SSH Manager** to generate OpenSSH keys (`ed25519`, `ecdsa`, `rsa`), organize keys into groups, inspect public keys and SHA256 fingerprints, manage `authorized_keys`, and restart/activate `sshd` via `sudo`.
 - **Customize the desktop (Workbench 3.1 Prefs).** Open the **Prefs** drawer on the desktop to configure **Palette**, **WBPattern**, **Font**, **Pointer**, **ScreenMode**, **IControl**, **Time**, and **Sound** (DisplayBeep flash & retro audio tone) with live **Save / Use / Reset** controls.
+- **Manage processes (WBTask).** Inspect host tasks using `ps`, sort live by **CPU %**, **MEM %**, **RSS**, **PID**, or **Name** (ascending/descending), filter by command/user/PID, inspect full command lines, and send `SIGTERM`, `SIGKILL`, `SIGSTOP`, or `SIGCONT` with confirmation requesters.
 - **Monitor the host.** See live memory usage in the desktop bar and open the included SysMonitor app.
 - **Unpack archives.** Browse archive contents and extract files into a selected drawer with Unpacker.
 - **Manage NixOS.** When running on NixOS, use **NixOS Config** to create or edit system configurations with a GUI or raw `.nix` editor, inspect and switch/roll back system generations, clone or pull configuration repos with the statically linked Git engine, and run `nixos-rebuild`.
@@ -37,6 +38,7 @@ Double-click the **Apps** drawer on the desktop, then double-click an app to ope
 | **NixOS Config** | Detect NixOS, create/edit configurations via GUI or raw `.nix` files, manage generations, clone/pull Git config repos, and run `nixos-rebuild`. |
 | **SSH Manager** | Generate, name, and group OpenSSH keys, inspect public keys/fingerprints, edit `authorized_keys`, and restart/activate SSH via `sudo`. |
 | **WBDocker** | Manage containers and images across configured Docker contexts. |
+| **WBTask** | Task manager built with Go stdlib + `ps`; sort by CPU %, MEM %, RSS, PID, or Name, filter/inspect processes, and send signals (`TERM`, `KILL`, `STOP`, `CONT`). |
 | **Unpacker** | Preview and extract TAR, ZIP, GZ, TAR.GZ, and TGZ archives. |
 | **SysMonitor** | View host information, live memory usage, and mounted-volume capacity. |
 | **GadTools Gallery** | Explore the shared UI components and Go SDK controls. |

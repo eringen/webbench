@@ -623,6 +623,33 @@ input[readonly], input[type="range"] { cursor: var(--wb-arrow-cursor), default; 
   flex-wrap: nowrap;
 }
 
+/* ---------- WBTask (Full-Height Resizable Process List) ---------- */
+.wb-task-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.wb-task-root > .wb-vbox {
+  flex: 1;
+  min-height: 0;
+}
+.wb-task-list-box {
+  flex: 1;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+}
+.wb-task-list-box > .wb-vbox {
+  flex: 1;
+  min-height: 0;
+}
+.wb-task-list-box .wb-listview {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+
 /* ---------- WBCode (Statically Linked Browser IDE) ---------- */
 .wb-code-root {
   display: flex;
