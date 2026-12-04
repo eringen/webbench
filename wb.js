@@ -987,17 +987,75 @@
     });
   };
 
+  const syncMultiView = () => {
+    $$('[data-mv-stage]').forEach((stage) => {
+      if (stage.dataset.mvInit) return;
+      stage.dataset.mvInit = '1';
+      const img = $('[data-mv-img]', stage);
+      const busy = $('[data-mv-busy]', stage);
+      const busyText = $('[data-mv-busy-text]', stage);
+      const win = stage.closest('.wb-window');
+      const infoEl = win && $('.wb-subbar-info', win);
+      if (!img) return;
+      const baseInfo = infoEl ? infoEl.textContent : '';
+      if (infoEl && stage.classList.contains('is-loading')) {
+        infoEl.textContent = '[BUSY] Loading image... ' + baseInfo;
+      }
+      const finishLoad = () => {
+        stage.classList.remove('is-loading');
+        if (busy) busy.hidden = true;
+        if (infoEl) {
+          const dims = img.naturalWidth && img.naturalHeight ? ` [${img.naturalWidth}x${img.naturalHeight}]` : '';
+          infoEl.textContent = baseInfo + dims;
+        }
+      };
+      const failLoad = () => {
+        stage.classList.remove('is-loading');
+        if (busy) busy.hidden = false;
+        if (busyText) {
+          busyText.className = 'wb-sysalert';
+          busyText.textContent = 'MultiView error: failed to decode or load image.';
+        }
+        if (infoEl) infoEl.textContent = '[ERROR] ' + baseInfo;
+      };
+      if (img.complete) {
+        if (img.naturalWidth > 0) finishLoad();
+        else failLoad();
+      } else {
+        img.addEventListener('load', finishLoad, { once: true });
+        img.addEventListener('error', failLoad, { once: true });
+      }
+    });
+  };
+
   document.addEventListener('click', (e) => {
     const zbtn = e.target.closest('[data-mv-zoom]');
-    if (!zbtn) return;
-    const stage = document.getElementById(`mv-stage-${zbtn.dataset.mvZoom}`);
-    if (!stage) return;
-    const actual = stage.classList.toggle('actual-size');
-    zbtn.textContent = actual ? 'Fit' : '1:1';
+    if (zbtn) {
+      const stage = document.getElementById(`mv-stage-${zbtn.dataset.mvZoom}`);
+      if (!stage) return;
+      const actual = stage.classList.toggle('actual-size');
+      zbtn.textContent = actual ? 'Fit' : '1:1';
+      return;
+    }
+    const rbtn = e.target.closest('[data-mv-reload]');
+    if (rbtn) {
+      const win = document.getElementById(rbtn.dataset.mvReload);
+      const infoEl = win && $('.wb-subbar-info', win);
+      if (infoEl) {
+        if (!infoEl.dataset.origInfo) infoEl.dataset.origInfo = infoEl.textContent;
+        infoEl.textContent = '[BUSY] Reloading...';
+      }
+    }
   });
 
-  document.addEventListener('talkdom:done', () => { syncSelectionClasses(); syncTerminals(); syncBrowsers(); syncChromium(); });
-  new MutationObserver(() => { syncTerminals(); syncBrowsers(); syncChromium(); }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener('talkdom:done', () => {
+    $$('.wb-subbar-info[data-orig-info]').forEach((el) => {
+      el.textContent = el.dataset.origInfo;
+      delete el.dataset.origInfo;
+    });
+    syncSelectionClasses(); syncTerminals(); syncBrowsers(); syncChromium(); syncMultiView();
+  });
+  new MutationObserver(() => { syncTerminals(); syncBrowsers(); syncChromium(); syncMultiView(); }).observe(document.body, { childList: true, subtree: true });
 
   talkDOM.send('desktop get: /api/desktop apply: inner');
 })();

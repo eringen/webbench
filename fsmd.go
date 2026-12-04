@@ -524,8 +524,16 @@ func renderOpenWindow(w http.ResponseWriter, r *http.Request, fsFile string, tre
 					wbui.MiniButton("Info", fmt.Sprintf("windows get: /api/info?path=%s apply: append", encP)),
 				}
 				body := wbui.Raw(fmt.Sprintf(
-					`<div class="wb-multiview-stage" id="mv-stage-%s"><img class="wb-multiview-img" src="%s" alt="%s"></div>`,
-					id, htmlEscape(rawURL), htmlEscape(n.Name),
+					`<div class="wb-multiview-stage is-loading" id="mv-stage-%s" data-mv-stage="%s">`+
+						`<div class="wb-multiview-busy" data-mv-busy>`+
+						`<section class="wb-bevelbox"><div class="wb-bevelbox-title">MultiView Busy</div><div class="wb-vbox">`+
+						`<div class="wb-readout wb-readout-white" data-mv-busy-text>Loading %s...</div>`+
+						`<div class="wb-gauge"><div class="wb-gauge-fill" style="width:100%%"></div><span class="wb-gauge-text">BUSY</span></div>`+
+						`</div></section>`+
+						`</div>`+
+						`<img class="wb-multiview-img" data-mv-img src="%s" alt="%s">`+
+						`</div>`,
+					id, id, htmlEscape(n.Name), htmlEscape(rawURL), htmlEscape(n.Name),
 				))
 				return wbui.Window(wbui.WindowSpec{
 					ID:            id,
@@ -562,7 +570,10 @@ func renderOpenWindow(w http.ResponseWriter, r *http.Request, fsFile string, tre
 		}
 		actions = append(actions, wbui.MiniButton("Info", fmt.Sprintf("windows get: /api/info?path=%s apply: append", encP)))
 		if fileURL != "" {
-			actions = append(actions, wbui.MiniButton("Reload", wbui.GetApply("live-"+id, fileURL, "text")))
+			actions = append(actions, wbui.Raw(fmt.Sprintf(
+				`<button type="button" class="wb-mini-btn" data-mv-reload="%s" sender="%s">Reload</button>`,
+				id, htmlEscape(wbui.GetApply("live-"+id, fileURL, "text")),
+			)))
 		}
 		return wbui.Window(wbui.WindowSpec{
 			ID:            id,

@@ -317,8 +317,8 @@ func TestMultiViewImageViewing(t *testing.T) {
 		t.Fatalf("GET /api/open image status = %d", recOpen.Code)
 	}
 	openBody := recOpen.Body.String()
-	if !strings.Contains(openBody, `class="wb-multiview-img"`) || !strings.Contains(openBody, `/api/file/raw?path=`) || !strings.Contains(openBody, `data-mv-zoom`) {
-		t.Fatalf("expected MultiView image viewer markup:\n%s", openBody)
+	if !strings.Contains(openBody, `class="wb-multiview-img"`) || !strings.Contains(openBody, `data-mv-busy`) || !strings.Contains(openBody, `/api/file/raw?path=`) || !strings.Contains(openBody, `data-mv-zoom`) {
+		t.Fatalf("expected MultiView image viewer markup with busy overlay:\n%s", openBody)
 	}
 
 	// /api/file/raw serves PNG with image/png and sandbox CSP

@@ -724,6 +724,7 @@ input[readonly], input[type="range"] { cursor: var(--wb-arrow-cursor), default; 
   overflow: hidden;
 }
 .wb-multiview-stage {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -743,6 +744,26 @@ input[readonly], input[type="range"] { cursor: var(--wb-arrow-cursor), default; 
   border-left: 1px solid var(--wb-black);
   border-right: 1px solid var(--wb-white);
   border-bottom: 1px solid var(--wb-white);
+}
+.wb-multiview-stage.is-loading .wb-multiview-img {
+  visibility: hidden;
+}
+.wb-multiview-busy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: var(--wb-gray);
+  z-index: 2;
+}
+.wb-multiview-busy[hidden] {
+  display: none;
+}
+.wb-multiview-busy > .wb-bevelbox {
+  min-width: 240px;
+  max-width: 90%;
 }
 .wb-multiview-img {
   display: block;
