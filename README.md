@@ -13,6 +13,7 @@ Webbench ships as a **single executable** containing the desktop frontend, Topaz
 - **Explore your machine.** Open mounted drives, your home drawer, and registered apps from the desktop.
 - **Work with real files.** Create, rename, duplicate, edit, and delete files and folders. MultiView displays text and binary previews; watched directories refresh when files change outside Webbench.
 - **Use a real terminal.** The embedded fish shell runs in a PTY with full-screen TUI support (`vim`, `nvim`, `htop`, `less` via alternate screen buffer, scroll regions, and automatic window resize), distinct theme-aware colors for folders/files/executables/symlinks/archives, completion, command history, and streamed output.
+- **Code in the browser (WBCode).** Open **WBCode** for a statically linked, zero-dependency browser IDE with a host-filesystem Explorer, multi-tab syntax-highlighted editor, workspace search, isolated `./wbcode/` settings, and an integrated project-local `fish` terminal.
 - **Browse via host network.** Open **Chromium Browser** to browse using the host computer's network (DNS, VPN, LAN, and `127.0.0.1` services), rendered with WebGL and automatic 2D Canvas fallback, with an optional on-demand portable Chromium downloader.
 - **Manage SSH keys & daemon.** Use **SSH Manager** to generate OpenSSH keys (`ed25519`, `ecdsa`, `rsa`), organize keys into groups, inspect public keys and SHA256 fingerprints, manage `authorized_keys`, and restart/activate `sshd` via `sudo`.
 - **Customize the desktop (Workbench 3.1 Prefs).** Open the **Prefs** drawer on the desktop to configure **Palette**, **WBPattern**, **Font**, **Pointer**, **ScreenMode**, **IControl**, **Time**, and **Sound** (DisplayBeep flash & retro audio tone) with live **Save / Use / Reset** controls.
@@ -30,6 +31,7 @@ Double-click the **Apps** drawer on the desktop, then double-click an app to ope
 
 | App | Purpose |
 | --- | --- |
+| **WBCode** | Statically linked, zero-dependency browser IDE editing the host filesystem with isolated `./wbcode/` settings and an integrated local `fish` terminal. |
 | **Chromium** | Browse through the host computer's network via headless Chromium rendered in WebGL (with 2D Canvas fallback) and an on-demand portable Chromium downloader. |
 | **NixOS Config** | Detect NixOS, create/edit configurations via GUI or raw `.nix` files, manage generations, clone/pull Git config repos, and run `nixos-rebuild`. |
 | **SSH Manager** | Generate, name, and group OpenSSH keys, inspect public keys/fingerprints, edit `authorized_keys`, and restart/activate SSH via `sudo`. |
@@ -37,6 +39,14 @@ Double-click the **Apps** drawer on the desktop, then double-click an app to ope
 | **Unpacker** | Preview and extract TAR, ZIP, GZ, TAR.GZ, and TGZ archives. |
 | **SysMonitor** | View host information, live memory usage, and mounted-volume capacity. |
 | **GadTools Gallery** | Explore the shared UI components and Go SDK controls. |
+
+### WBCode
+
+**WBCode** is a VS Code-style browser IDE statically linked directly into the `webbench` binary with zero external dependencies (no Node.js, Electron, or CDN required).
+
+- **Host Filesystem Workspace**: Open any host folder via the shared File Browser, browse a collapsible Explorer tree, create files/folders, edit multiple files in tabs with line numbers and syntax highlighting, use Quick Open (`Ctrl/Cmd+P`), Save (`Ctrl/Cmd+S`), and run workspace-wide search.
+- **Project-Local Isolated Storage**: All settings and workspace state live under `./wbcode/config/settings.json`, `./wbcode/data/state.json`, and `./wbcode/cache/` (relative to `-project`), never touching `~/.config/Code` or `~/.vscode`.
+- **Integrated Local Fish Terminal**: The built-in terminal pane uses Webbench's embedded, project-isolated `fish` PTY shell anchored to the active workspace directory.
 
 ### Chromium Browser
 
@@ -233,6 +243,7 @@ Single-executable distribution still creates writable runtime state:
 | `fish/cache/fish/` | Shell cache. |
 | `fish/.bin/fish` | Extracted shell on macOS and the Linux disk fallback. |
 | `browser/runtime/` | On-demand portable Chromium (`chrome-headless-shell`) provisioned via UI or `-provision-chromium`. |
+| `wbcode/config/`, `wbcode/data/`, `wbcode/cache/` | Isolated WBCode IDE settings (`settings.json`), workspace state (`state.json`), and cache. |
 
 Fish paths are relative to `-project`; `-fs` is configured independently. On Linux, Webbench first attempts to execute the embedded shell from an anonymous memory-backed file. Your host's files remain in their original locations.
 
