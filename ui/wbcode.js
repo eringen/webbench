@@ -15,7 +15,7 @@
     toml: 'TOML', mk: 'Makefile'
   };
 
-  const KW_RE = /\b(package|import|func|return|if|else|for|range|switch|case|default|type|struct|interface|var|const|defer|go|chan|select|map|nil|true|false|let|in|with|inherit|rec|function|class|async|await|try|catch|finally|throw|new|export|from|def|elif|pass|fn|pub|mut|impl|match|use|end|set|begin|while|break|continue)\b/g;
+  const TOKEN_RE = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|#[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\b(package|import|func|return|if|else|for|range|switch|case|default|type|struct|interface|var|const|defer|go|chan|select|map|nil|true|false|let|in|with|inherit|rec|function|class|async|await|try|catch|finally|throw|new|export|from|def|elif|pass|fn|pub|mut|impl|match|use|end|set|begin|while|break|continue)\b|\b(\d+(?:\.\d+)?)\b/g;
 
   const escHTML = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -28,20 +28,21 @@
 
   const highlightCode = (text, lang) => {
     if (!text) return '';
-    const escaped = escHTML(text);
-    if (lang === 'Plain Text') return escaped + '\n';
-    const tokens = [];
-    const stash = (cls, val) => {
-      const idx = tokens.length;
-      tokens.push(`<span class="${cls}">${val}</span>`);
-      return `\x00${idx}\x00`;
-    };
-    let out = escaped
-      .replace(/(\/\/[^\n]*|#[^\n]*|\/\*[\s\S]*?\*\/)/g, (m) => stash('wb-term-dim', m))
-      .replace(/(&quot;(?:\\.|[^&]|&(?!quot;))*?&quot;|'(?:\\.|[^'])*?'|`(?:\\.|[^`])*?`)/g, (m) => stash('wb-term-green', m))
-      .replace(KW_RE, (m) => `<span class="wb-term-blue">${m}</span>`)
-      .replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="wb-term-magenta">$1</span>');
-    out = out.replace(/\x00(\d+)\x00/g, (_, i) => tokens[Number(i)]);
+    if (lang === 'Plain Text') return escHTML(text) + '\n';
+    let out = '';
+    let last = 0;
+    TOKEN_RE.lastIndex = 0;
+    for (let m; (m = TOKEN_RE.exec(text)) !== null; ) {
+      if (m.index > last) out += escHTML(text.slice(last, m.index));
+      const raw = escHTML(m[0]);
+      if (m[1]) out += `<span class="wb-term-dim">${raw}</span>`;
+      else if (m[2]) out += `<span class="wb-term-green">${raw}</span>`;
+      else if (m[3]) out += `<span class="wb-term-blue">${raw}</span>`;
+      else if (m[4]) out += `<span class="wb-term-magenta">${raw}</span>`;
+      else out += raw;
+      last = TOKEN_RE.lastIndex;
+    }
+    if (last < text.length) out += escHTML(text.slice(last));
     return out + '\n';
   };
 
