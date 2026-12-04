@@ -158,7 +158,26 @@ type BrowserSession struct {
 var (
 	browserSessionsMu sync.Mutex
 	browserSessions   = map[string]*BrowserSession{}
+	browserLaunchMu   sync.Mutex
 )
+
+func reapProfileOwner(profileDir string) {
+	lockPath := filepath.Join(profileDir, "SingletonLock")
+	if target, err := os.Readlink(lockPath); err == nil {
+		if idx := strings.LastIndexByte(target, '-'); idx >= 0 {
+			if pid, err := strconv.Atoi(target[idx+1:]); err == nil && pid > 1 && pid != os.Getpid() {
+				// Only terminate if /proc/<pid>/cmdline confirms it is using our profileDir
+				if cmdline, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid)); err == nil && strings.Contains(string(cmdline), profileDir) {
+					_ = syscall.Kill(pid, syscall.SIGKILL)
+					time.Sleep(150 * time.Millisecond)
+				}
+			}
+		}
+	}
+	for _, lockName := range []string{"SingletonLock", "SingletonSocket", "SingletonCookie"} {
+		_ = os.Remove(filepath.Join(profileDir, lockName))
+	}
+}
 
 func newChromiumBrowserApp() *wbui.App {
 	return &wbui.App{
@@ -373,6 +392,9 @@ func closeBrowserSessionsForOwner(ownerToken string) {
 }
 
 func (s *BrowserSession) start() error {
+	browserLaunchMu.Lock()
+	defer browserLaunchMu.Unlock()
+
 	bin := findChromiumBinary()
 	if bin == "" {
 		return errors.New("Chromium binary not found on host PATH (install chromium / google-chrome or set WEBBENCH_CHROMIUM_BIN)")
@@ -385,10 +407,7 @@ func (s *BrowserSession) start() error {
 	if err != nil {
 		return err
 	}
-	// Clear any stale Singleton* lock files left behind by a previously killed Chromium process
-	for _, lockName := range []string{"SingletonLock", "SingletonSocket", "SingletonCookie"} {
-		_ = os.Remove(filepath.Join(bp.ProfileDir, lockName))
-	}
+	reapProfileOwner(bp.ProfileDir)
 
 	args := []string{
 		"--remote-debugging-address=127.0.0.1",
