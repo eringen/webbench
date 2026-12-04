@@ -294,6 +294,29 @@ func childrenForNode(tree *FSTree, n *FSNode) []*FSNode {
 	return out
 }
 
+func imageMIMEForPath(p string) string {
+	switch strings.ToLower(filepath.Ext(p)) {
+	case ".png":
+		return "image/png"
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".gif":
+		return "image/gif"
+	case ".webp":
+		return "image/webp"
+	case ".bmp":
+		return "image/bmp"
+	case ".ico":
+		return "image/x-icon"
+	case ".avif":
+		return "image/avif"
+	case ".svg":
+		return "image/svg+xml"
+	default:
+		return ""
+	}
+}
+
 func renderNodeIcon(n *FSNode) wbui.Node {
 	encP := url.QueryEscape(n.Path)
 	sel := fmt.Sprintf("desktop select: %s; menubar wb-menu: none", encP)
@@ -491,6 +514,34 @@ func renderOpenWindow(w http.ResponseWriter, r *http.Request, fsFile string, tre
 				Height:        350,
 				Body:          body,
 			}).Render()
+		}
+
+		if rp := n.Meta["realpath"]; rp != "" {
+			if mime := imageMIMEForPath(rp); mime != "" {
+				rawURL := "/api/file/raw?path=" + url.QueryEscape(rp)
+				imgActions := []wbui.Node{
+					wbui.Raw(fmt.Sprintf(`<button type="button" class="wb-mini-btn" data-mv-zoom="%s">1:1</button>`, id)),
+					wbui.MiniButton("Info", fmt.Sprintf("windows get: /api/info?path=%s apply: append", encP)),
+				}
+				body := wbui.Raw(fmt.Sprintf(
+					`<div class="wb-multiview-stage" id="mv-stage-%s"><img class="wb-multiview-img" src="%s" alt="%s"></div>`,
+					id, htmlEscape(rawURL), htmlEscape(n.Name),
+				))
+				return wbui.Window(wbui.WindowSpec{
+					ID:            id,
+					Key:           "file:" + n.Path,
+					Title:         "MultiView: " + n.Name,
+					Path:          n.Path,
+					ParentPath:    n.ParentPath,
+					RealPath:      rp,
+					Width:         680,
+					Height:        480,
+					BodyClass:     "wb-multiview-img-body",
+					SubbarInfo:    fmt.Sprintf("%s (%s | %s bytes)", n.AmigaPath, mime, n.Meta["size"]),
+					SubbarActions: imgActions,
+					Body:          body,
+				}).Render()
+			}
 		}
 
 		text := n.Content

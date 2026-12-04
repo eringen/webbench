@@ -279,6 +279,56 @@ func newHandler(fsFile, staticDir string) http.Handler {
 		_, _ = w.Write([]byte(data))
 	})
 
+	// Stream raw image bytes for Amiga MultiView image viewer (strictly image MIME allowlist + sandbox CSP)
+	mux.HandleFunc("/api/file/raw", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		rawPath := r.URL.Query().Get("path")
+		if rawPath == "" {
+			http.Error(w, "missing path", http.StatusBadRequest)
+			return
+		}
+		clean := filepath.Clean(rawPath)
+		if !filepath.IsAbs(clean) {
+			http.Error(w, "path must be absolute", http.StatusBadRequest)
+			return
+		}
+		mime := imageMIMEForPath(clean)
+		if mime == "" {
+			http.Error(w, "unsupported image type", http.StatusUnsupportedMediaType)
+			return
+		}
+		st, err := os.Stat(clean)
+		if err != nil || st.IsDir() {
+			http.Error(w, "image not found", http.StatusNotFound)
+			return
+		}
+		const maxImageBytes = 32 * 1024 * 1024
+		if st.Size() > maxImageBytes {
+			http.Error(w, "image too large (max 32 MiB)", http.StatusRequestEntityTooLarge)
+			return
+		}
+		f, err := os.Open(clean)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		defer f.Close()
+
+		watchDir(filepath.Dir(clean))
+		w.Header().Set("Content-Type", mime)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox")
+		w.Header().Set("Cache-Control", "no-store")
+		if r.Method == http.MethodHead {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		_, _ = io.Copy(w, io.LimitReader(f, maxImageBytes))
+	})
+
 	// Real filesystem manipulations (mkdir, touch, rename, copy, delete, write)
 	mux.HandleFunc("/api/fs/op", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {

@@ -295,3 +295,49 @@ func TestEmbeddedFrontend(t *testing.T) {
 		t.Error("wb-theme.js must load on the login page")
 	}
 }
+
+func TestMultiViewImageViewing(t *testing.T) {
+	tmp := t.TempDir()
+	imgPath := filepath.Join(tmp, "sample.png")
+	pngBytes := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 0}
+	if err := os.WriteFile(imgPath, pngBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	txtPath := filepath.Join(tmp, "note.txt")
+	_ = os.WriteFile(txtPath, []byte("hello"), 0o600)
+
+	fsPath := filepath.Join(tmp, "filesystem.md")
+	_ = os.WriteFile(fsPath, []byte("# Webbench\n\n## Drive: TestVol\n- icon: hdd\n- realpath: "+tmp+"\n"), 0o600)
+	handler := withTestAuth(t, newHandler(fsPath, ""))
+
+	// /api/open renders MultiView image stage + Fit/1:1 button for PNG files
+	recOpen := httptest.NewRecorder()
+	handler.ServeHTTP(recOpen, httptest.NewRequest(http.MethodGet, "/api/open?path="+url.QueryEscape("TestVol/sample.png"), nil))
+	if recOpen.Code != http.StatusOK {
+		t.Fatalf("GET /api/open image status = %d", recOpen.Code)
+	}
+	openBody := recOpen.Body.String()
+	if !strings.Contains(openBody, `class="wb-multiview-img"`) || !strings.Contains(openBody, `/api/file/raw?path=`) || !strings.Contains(openBody, `data-mv-zoom`) {
+		t.Fatalf("expected MultiView image viewer markup:\n%s", openBody)
+	}
+
+	// /api/file/raw serves PNG with image/png and sandbox CSP
+	recRaw := httptest.NewRecorder()
+	handler.ServeHTTP(recRaw, httptest.NewRequest(http.MethodGet, "/api/file/raw?path="+url.QueryEscape(imgPath), nil))
+	if recRaw.Code != http.StatusOK || recRaw.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("GET /api/file/raw status=%d ct=%q", recRaw.Code, recRaw.Header().Get("Content-Type"))
+	}
+	if !strings.Contains(recRaw.Header().Get("Content-Security-Policy"), "sandbox") {
+		t.Fatalf("expected sandbox CSP on /api/file/raw, got %q", recRaw.Header().Get("Content-Security-Policy"))
+	}
+	if recRaw.Body.Len() != len(pngBytes) {
+		t.Fatalf("expected %d bytes, got %d", len(pngBytes), recRaw.Body.Len())
+	}
+
+	// /api/file/raw rejects non-image files
+	recTxt := httptest.NewRecorder()
+	handler.ServeHTTP(recTxt, httptest.NewRequest(http.MethodGet, "/api/file/raw?path="+url.QueryEscape(txtPath), nil))
+	if recTxt.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("expected 415 for non-image file, got %d", recTxt.Code)
+	}
+}

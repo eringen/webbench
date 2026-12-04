@@ -64,15 +64,73 @@ type proxyTokenEntry struct {
 	OwnerUID   string
 }
 
+type proxyTrafficEntry struct {
+	ID          uint64 `json:"id"`
+	Time        string `json:"time"`
+	Method      string `json:"method"`
+	URL         string `json:"url"`
+	Status      int    `json:"status"`
+	ContentType string `json:"contentType,omitempty"`
+	Bytes       int64  `json:"bytes"`
+	DurationMS  int64  `json:"durationMs"`
+	CookiesSent int    `json:"cookiesSent"`
+	CookiesSet  int    `json:"cookiesSet"`
+	Error       string `json:"error,omitempty"`
+}
+
+const maxProxyTrafficEntries = 300
+
 var (
 	browserDataMu      sync.Mutex
 	proxyTokensMu      sync.RWMutex
 	proxyTokens        = map[string]proxyTokenEntry{} // proxyTok -> owner session
 	ownerProxyTok      = map[string]string{}          // ownerToken -> proxyTok
+	proxyTrafficMu     sync.Mutex
+	proxyTrafficSeq    uint64
+	proxyTrafficLog    = map[string][]proxyTrafficEntry{} // ownerToken -> recent entries
 	webbenchListenPort int
 
 	cssURLRe = regexp.MustCompile(`(?i)url\(\s*(['"]?)([^)'"]+)['"]?\s*\)`)
 )
+
+func recordProxyTraffic(ownerToken string, e proxyTrafficEntry) {
+	if ownerToken == "" {
+		return
+	}
+	proxyTrafficMu.Lock()
+	defer proxyTrafficMu.Unlock()
+	proxyTrafficSeq++
+	e.ID = proxyTrafficSeq
+	if e.Time == "" {
+		e.Time = time.Now().Format("15:04:05.000")
+	}
+	if semi := strings.Index(e.ContentType, ";"); semi >= 0 {
+		e.ContentType = strings.TrimSpace(e.ContentType[:semi])
+	}
+	list := append(proxyTrafficLog[ownerToken], e)
+	if len(list) > maxProxyTrafficEntries {
+		list = list[len(list)-maxProxyTrafficEntries:]
+	}
+	proxyTrafficLog[ownerToken] = list
+}
+
+func getProxyTraffic(ownerToken string) []proxyTrafficEntry {
+	proxyTrafficMu.Lock()
+	defer proxyTrafficMu.Unlock()
+	src := proxyTrafficLog[ownerToken]
+	out := make([]proxyTrafficEntry, len(src))
+	copy(out, src)
+	return out
+}
+
+func clearProxyTraffic(ownerToken string) {
+	if ownerToken == "" {
+		return
+	}
+	proxyTrafficMu.Lock()
+	delete(proxyTrafficLog, ownerToken)
+	proxyTrafficMu.Unlock()
+}
 
 func isBlockedUpstreamIP(ip net.IP, port int, allowLocalNet bool) (bool, string) {
 	if ip == nil {
@@ -257,6 +315,16 @@ func loadStoredCookiesLocked(root string) []storedCookie {
 	return live
 }
 
+func loadStoredCookies(root string) []storedCookie {
+	browserDataMu.Lock()
+	defer browserDataMu.Unlock()
+	list := loadStoredCookiesLocked(root)
+	if list == nil {
+		return []storedCookie{}
+	}
+	return list
+}
+
 func saveStoredCookiesLocked(root string, cookies []storedCookie) {
 	p, err := ensureBrowserStorage(root)
 	if err != nil {
@@ -412,6 +480,7 @@ func closeBrowserSessionsForOwner(ownerToken string) {
 		delete(ownerProxyTok, ownerToken)
 	}
 	proxyTokensMu.Unlock()
+	clearProxyTraffic(ownerToken)
 }
 
 // ---------- URL Normalization & HTML/CSS Rewriting ----------
@@ -486,11 +555,18 @@ func buildIsolationShim(proxyPrefix, currentURL string) string {
 	return fmt.Sprintf(`<script>(function(){
 var P=%s,B=%s;
 function rw(u){try{if(!u||typeof u!=='string')return u;if(u.indexOf(P)===0||/^(data:|blob:|javascript:|mailto:|#)/i.test(u))return u;var abs=new URL(u,B).href;if(!/^https?:/i.test(abs))return u;return P+'?u='+encodeURIComponent(abs);}catch(e){return u;}}
-var mem=function(){var d=Object.create(null);return{getItem:function(k){return k in d?d[k]:null;},setItem:function(k,v){d[String(k)]=String(v);},removeItem:function(k){delete d[k];},clear:function(){d=Object.create(null);},key:function(i){return Object.keys(d)[i]||null;},get length(){return Object.keys(d).length;}};};
-try{Object.defineProperty(window,'localStorage',{value:mem(),configurable:true});}catch(e){}
-try{Object.defineProperty(window,'sessionStorage',{value:mem(),configurable:true});}catch(e){}
-if(window.fetch){var origFetch=window.fetch;window.fetch=function(input,init){try{if(typeof input==='string')input=rw(input);else if(input&&input.url)input=new Request(rw(input.url),input);}catch(e){}return origFetch.call(this,input,init);};}
-if(window.XMLHttpRequest){var origOpen=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){var a=[].slice.call(arguments);a[1]=rw(u);return origOpen.apply(this,a);};}
+function sendDT(kind,data){try{var m=Object.assign({type:'wb-proxy-dt',kind:kind,ts:Date.now()},data||{});window.parent.postMessage(m,'*');}catch(e){}}
+function fmtVal(v){if(v===null)return 'null';if(v===undefined)return 'undefined';if(typeof v==='string')return v;if(v instanceof Error)return v.stack||v.message||String(v);try{return JSON.stringify(v);}catch(e){return String(v);}}
+var mem=function(){var d=Object.create(null);return{getItem:function(k){return k in d?d[k]:null;},setItem:function(k,v){d[String(k)]=String(v);},removeItem:function(k){delete d[k];},clear:function(){d=Object.create(null);},key:function(i){return Object.keys(d)[i]||null;},get length(){return Object.keys(d).length;},_dump:function(){return Object.assign({},d);}};};
+var ls=mem(),ss=mem();
+try{Object.defineProperty(window,'localStorage',{value:ls,configurable:true});}catch(e){}
+try{Object.defineProperty(window,'sessionStorage',{value:ss,configurable:true});}catch(e){}
+['log','info','warn','error'].forEach(function(lv){var orig=console[lv];console[lv]=function(){try{var parts=[];for(var i=0;i<arguments.length;i++)parts.push(fmtVal(arguments[i]));sendDT('console',{level:lv,text:parts.join(' ')});}catch(e){}if(orig)return orig.apply(console,arguments);};});
+window.addEventListener('error',function(e){sendDT('console',{level:'error',text:(e.message||'Script error')+(e.lineno?' (line '+e.lineno+')':'')});});
+window.addEventListener('unhandledrejection',function(e){sendDT('console',{level:'error',text:'Unhandled rejection: '+fmtVal(e.reason)});});
+if(window.fetch){var origFetch=window.fetch;window.fetch=function(input,init){var t0=Date.now(),m=(init&&init.method)||'GET',rawU=typeof input==='string'?input:(input&&input.url)||'';try{if(typeof input==='string')input=rw(input);else if(input&&input.url)input=new Request(rw(input.url),input);}catch(e){}return origFetch.call(this,input,init).then(function(r){sendDT('net',{method:m.toUpperCase(),url:rawU,status:r.status,ms:Date.now()-t0});return r;},function(err){sendDT('net',{method:m.toUpperCase(),url:rawU,status:'ERR',ms:Date.now()-t0});throw err;});};}
+if(window.XMLHttpRequest){var origOpen=XMLHttpRequest.prototype.open,origSend=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.open=function(m,u){this._wbM=String(m||'GET').toUpperCase();this._wbU=String(u||'');var a=[].slice.call(arguments);a[1]=rw(u);return origOpen.apply(this,a);};XMLHttpRequest.prototype.send=function(){var x=this,t0=Date.now();x.addEventListener('loadend',function(){sendDT('net',{method:x._wbM||'GET',url:x._wbU||'',status:x.status||0,ms:Date.now()-t0});});return origSend.apply(this,arguments);};}
+window.addEventListener('message',function(ev){var d=ev.data;if(!d||d.type!=='wb-dt-cmd')return;if(d.cmd==='eval'){try{var res=(0,eval)(String(d.code||''));sendDT('eval-result',{ok:true,text:fmtVal(res)});}catch(err){sendDT('eval-result',{ok:false,text:fmtVal(err)});}}else if(d.cmd==='dom'){var h='';try{h=(document.documentElement&&document.documentElement.outerHTML)||'';}catch(e){}if(h.length>65536)h=h.slice(0,65536)+'\n<!-- truncated at 64 KB -->';sendDT('dom',{html:h,title:document.title||'',url:B,links:document.links?document.links.length:0,scripts:document.scripts?document.scripts.length:0,images:document.images?document.images.length:0});}else if(d.cmd==='storage'){sendDT('storage',{local:ls._dump(),session:ss._dump()});}});
 function notify(){try{window.parent.postMessage({type:'wb-proxy-nav',url:B,title:document.title||''},'*');}catch(e){}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',notify);else notify();
 })();</script>`, string(pJSON), string(uJSON))
@@ -615,6 +691,8 @@ func newProxyBrowserApp() *wbui.App {
 					`<button type="button" class="wb-btn" data-br-act="home" title="Home">Home</button>`+
 					`<div class="wb-string-wrap wb-grow"><input class="wb-string" data-br-url value="%s" placeholder="https://..." autocomplete="off"></div>`+
 					`<button type="button" class="wb-btn" data-br-act="go">Go</button>`+
+					`<button type="button" class="wb-btn" data-br-act="devtools" title="Toggle WBBrowser Developer Tools">DevTools</button>`+
+					`<button type="button" class="wb-btn" data-br-act="traffic" title="Watch live WBBrowser server-side proxy traffic">Proxy Log</button>`+
 					`<button type="button" class="wb-btn" data-br-act="settings">Settings</button>`+
 					`<button type="button" class="wb-btn" data-br-act="clear-data">Clear Data</button>`+
 					`</div>`,
@@ -624,6 +702,7 @@ func newProxyBrowserApp() *wbui.App {
 				`<div class="wb-browser-stage" data-br-stage>`+
 					`<iframe class="wb-proxy-frame" data-br-frame sandbox="%s" referrerpolicy="no-referrer" src="%s" title="WBBrowser Isolated Host Viewport"></iframe>`+
 					`</div>`+
+					`<div class="wb-browser-devtools" data-br-devtools hidden></div>`+
 					`<div class="wb-browser-settings" data-br-settings hidden></div>`,
 				sandboxAttr, htmlEscape(initSrc),
 			))
@@ -652,10 +731,12 @@ func mountBrowserEndpoints(mux *http.ServeMux) {
 			http.Error(w, "invalid proxy token", http.StatusForbidden)
 			return
 		}
-		if _, ok := lookupProxyToken(proxyTok); !ok {
+		tokEntry, ok := lookupProxyToken(proxyTok)
+		if !ok {
 			http.Error(w, "proxy session expired or unauthorized", http.StatusUnauthorized)
 			return
 		}
+		startTime := time.Now()
 		targetRaw := normalizeBrowserURL(r.URL.Query().Get("u"))
 		if targetRaw == "" {
 			http.Error(w, "valid http:// or https:// URL required", http.StatusBadRequest)
@@ -705,12 +786,21 @@ func mountBrowserEndpoints(mux *http.ServeMux) {
 			upReq.Header.Set("Accept-Language", lang)
 		}
 		// Attach ONLY cookies from Webbench's isolated ./browser/data/cookies.json — NEVER user's browser cookies!
-		for _, c := range cookiesForUpstreamURL(projectRoot, targetURL) {
+		sentCookies := cookiesForUpstreamURL(projectRoot, targetURL)
+		for _, c := range sentCookies {
 			upReq.AddCookie(c)
 		}
 
 		resp, err := client.Do(upReq)
 		if err != nil {
+			recordProxyTraffic(tokEntry.OwnerToken, proxyTrafficEntry{
+				Method:      r.Method,
+				URL:         targetURL.String(),
+				Status:      http.StatusBadGateway,
+				DurationMS:  time.Since(startTime).Milliseconds(),
+				CookiesSent: len(sentCookies),
+				Error:       err.Error(),
+			})
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 			w.WriteHeader(http.StatusBadGateway)
@@ -721,11 +811,21 @@ func mountBrowserEndpoints(mux *http.ServeMux) {
 		defer resp.Body.Close()
 
 		// Save upstream Set-Cookie strictly into isolated ./browser/data/cookies.json — NEVER send to user's browser!
-		storeUpstreamCookies(projectRoot, targetURL, resp.Cookies())
+		upCookies := resp.Cookies()
+		storeUpstreamCookies(projectRoot, targetURL, upCookies)
 
 		// Handle redirects through the proxy
 		if loc := resp.Header.Get("Location"); loc != "" && resp.StatusCode >= 300 && resp.StatusCode < 400 {
 			next := proxyLinkFor(proxyPrefix, targetURL, loc)
+			recordProxyTraffic(tokEntry.OwnerToken, proxyTrafficEntry{
+				Method:      r.Method,
+				URL:         targetURL.String(),
+				Status:      resp.StatusCode,
+				ContentType: "redirect -> " + loc,
+				DurationMS:  time.Since(startTime).Milliseconds(),
+				CookiesSent: len(sentCookies),
+				CookiesSet:  len(upCookies),
+			})
 			w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 			http.Redirect(w, r, next, resp.StatusCode)
 			return
@@ -753,19 +853,68 @@ func mountBrowserEndpoints(mux *http.ServeMux) {
 				st.LastURL = targetURL.String()
 				saveBrowserState(projectRoot, st)
 			}
+			recordProxyTraffic(tokEntry.OwnerToken, proxyTrafficEntry{
+				Method:      r.Method,
+				URL:         targetURL.String(),
+				Status:      resp.StatusCode,
+				ContentType: ct,
+				Bytes:       int64(len(rewritten)),
+				DurationMS:  time.Since(startTime).Milliseconds(),
+				CookiesSent: len(sentCookies),
+				CookiesSet:  len(upCookies),
+			})
 			w.WriteHeader(resp.StatusCode)
 			_, _ = w.Write(rewritten)
 			return
 		}
 		if strings.Contains(lowerCT, "text/css") {
 			raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
+			rewritten := []byte(rewriteCSS(string(raw), proxyPrefix, targetURL))
+			recordProxyTraffic(tokEntry.OwnerToken, proxyTrafficEntry{
+				Method:      r.Method,
+				URL:         targetURL.String(),
+				Status:      resp.StatusCode,
+				ContentType: ct,
+				Bytes:       int64(len(rewritten)),
+				DurationMS:  time.Since(startTime).Milliseconds(),
+				CookiesSent: len(sentCookies),
+				CookiesSet:  len(upCookies),
+			})
 			w.WriteHeader(resp.StatusCode)
-			_, _ = w.Write([]byte(rewriteCSS(string(raw), proxyPrefix, targetURL)))
+			_, _ = w.Write(rewritten)
 			return
 		}
 
 		w.WriteHeader(resp.StatusCode)
-		_, _ = io.Copy(w, io.LimitReader(resp.Body, 24*1024*1024))
+		n, _ := io.Copy(w, io.LimitReader(resp.Body, 24*1024*1024))
+		recordProxyTraffic(tokEntry.OwnerToken, proxyTrafficEntry{
+			Method:      r.Method,
+			URL:         targetURL.String(),
+			Status:      resp.StatusCode,
+			ContentType: ct,
+			Bytes:       n,
+			DurationMS:  time.Since(startTime).Milliseconds(),
+			CookiesSent: len(sentCookies),
+			CookiesSet:  len(upCookies),
+		})
+	})
+
+	// Live Server-Side Proxy Traffic Log for debugging/watching WBBrowser traffic
+	mux.HandleFunc("/api/browser/traffic", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		auth := sessionFromRequest(r)
+		if auth == nil || auth.UID != strconv.Itoa(os.Geteuid()) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"entries": getProxyTraffic(auth.Token),
+		})
 	})
 
 	// Isolated Browser Settings (./browser/config/settings.json)
@@ -779,9 +928,11 @@ func mountBrowserEndpoints(mux *http.ServeMux) {
 		case http.MethodGet:
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Cache-Control", "no-store")
+			cookies := loadStoredCookies(projectRoot)
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"settings": loadBrowserSettings(projectRoot),
-				"cookies":  countStoredCookies(projectRoot),
+				"settings":   loadBrowserSettings(projectRoot),
+				"cookies":    len(cookies),
+				"cookieList": cookies,
 			})
 		case http.MethodPost:
 			var cfg browserSettings
@@ -819,6 +970,10 @@ func mountBrowserEndpoints(mux *http.ServeMux) {
 			}
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			_, _ = w.Write([]byte("Cleared isolated cookies, history, and cache in ./browser/"))
+		case "clear-traffic":
+			clearProxyTraffic(auth.Token)
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = w.Write([]byte("Cleared proxy traffic log"))
 		default:
 			http.Error(w, "unknown browser op", http.StatusBadRequest)
 		}

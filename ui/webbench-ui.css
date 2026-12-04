@@ -619,6 +619,72 @@ input[readonly], input[type="range"] { cursor: var(--wb-arrow-cursor), default; 
   min-height: 240px;
   overflow: auto;
 }
+.wb-browser-devtools {
+  height: 220px;
+  min-height: 150px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  background: var(--wb-gray);
+  border-top: 2px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+}
+.wb-browser-devtools[hidden] {
+  display: none;
+}
+.wb-dt-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.wb-dt-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+}
+.wb-dt-log,
+.wb-dt-dom {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.wb-dt-body .wb-listview {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+.wb-dt-err {
+  color: var(--wb-accent);
+}
+.wb-dt-warn {
+  color: var(--wb-dim);
+}
+.wb-dt-log::-webkit-scrollbar,
+.wb-dt-dom::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.wb-dt-log::-webkit-scrollbar-track,
+.wb-dt-dom::-webkit-scrollbar-track {
+  background: var(--wb-gray);
+}
+.wb-dt-log::-webkit-scrollbar-thumb,
+.wb-dt-dom::-webkit-scrollbar-thumb {
+  background: var(--wb-fill);
+  border: 1px solid var(--wb-black);
+}
 .wb-browser-status {
   flex-wrap: nowrap;
 }
@@ -648,6 +714,61 @@ input[readonly], input[type="range"] { cursor: var(--wb-arrow-cursor), default; 
   flex: 1;
   min-height: 0;
   max-height: none;
+}
+
+/* ---------- MultiView Image Viewer ---------- */
+.wb-multiview-img-body {
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  overflow: hidden;
+}
+.wb-multiview-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: 6px;
+  background-color: var(--wb-field);
+  background-image:
+    linear-gradient(45deg, var(--wb-gray) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--wb-gray) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--wb-gray) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--wb-gray) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+}
+.wb-multiview-img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  image-rendering: auto;
+}
+.wb-multiview-stage.actual-size {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+.wb-multiview-stage.actual-size .wb-multiview-img {
+  max-width: none;
+  max-height: none;
+}
+.wb-multiview-stage::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.wb-multiview-stage::-webkit-scrollbar-track {
+  background: var(--wb-gray);
+}
+.wb-multiview-stage::-webkit-scrollbar-thumb {
+  background: var(--wb-fill);
+  border: 1px solid var(--wb-black);
 }
 
 /* ---------- WBCode (Statically Linked Browser IDE) ---------- */

@@ -108,8 +108,26 @@ func TestProxyBrowserIsolatedCookiesSettingsAndClearData(t *testing.T) {
 		t.Fatalf("GET /api/apps/wbbrowser status = %d", recApp.Code)
 	}
 	body := recApp.Body.String()
-	if !strings.Contains(body, `data-br-frame`) || !strings.Contains(body, `/api/proxy/`) || strings.Contains(body, "allow-same-origin") {
-		t.Fatalf("expected isolated sandboxed iframe without allow-same-origin:\n%s", body)
+	if !strings.Contains(body, `data-br-frame`) || !strings.Contains(body, `data-br-devtools`) || !strings.Contains(body, `data-br-act="devtools"`) || !strings.Contains(body, `data-br-act="traffic"`) || !strings.Contains(body, `/api/proxy/`) || strings.Contains(body, "allow-same-origin") {
+		t.Fatalf("expected isolated sandboxed iframe with DevTools & Proxy Log and without allow-same-origin:\n%s", body)
+	}
+	// GET /api/browser/settings includes isolated cookieList for DevTools Storage tab
+	recGetSet := httptest.NewRecorder()
+	handler.ServeHTTP(recGetSet, httptest.NewRequest(http.MethodGet, "/api/browser/settings", nil))
+	if recGetSet.Code != http.StatusOK || !strings.Contains(recGetSet.Body.String(), `"cookieList"`) {
+		t.Fatalf("expected cookieList in GET /api/browser/settings: %d %s", recGetSet.Code, recGetSet.Body.String())
+	}
+
+	// Proxy traffic log API records and clears per-session entries
+	recTraf := httptest.NewRecorder()
+	handler.ServeHTTP(recTraf, httptest.NewRequest(http.MethodGet, "/api/browser/traffic", nil))
+	if recTraf.Code != http.StatusOK || !strings.Contains(recTraf.Body.String(), `"entries"`) {
+		t.Fatalf("GET /api/browser/traffic failed: %d %s", recTraf.Code, recTraf.Body.String())
+	}
+	recClrTraf := httptest.NewRecorder()
+	handler.ServeHTTP(recClrTraf, httptest.NewRequest(http.MethodPost, "/api/browser/action?op=clear-traffic", nil))
+	if recClrTraf.Code != http.StatusOK {
+		t.Fatalf("POST /api/browser/action?op=clear-traffic failed: %d %s", recClrTraf.Code, recClrTraf.Body.String())
 	}
 
 	// Chromium app is registered alongside WBBrowser

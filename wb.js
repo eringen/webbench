@@ -227,18 +227,22 @@
 
   window.addEventListener('message', (ev) => {
     const d = ev.data;
-    if (!d || d.type !== 'wb-proxy-nav' || !d.url) return;
+    if (!d || (d.type !== 'wb-proxy-nav' && d.type !== 'wb-proxy-dt')) return;
     for (const [, b] of browsers) {
       if (b.frame && b.frame.contentWindow === ev.source) {
-        b.onFrameNav(d.url, d.title || '');
+        if (d.type === 'wb-proxy-nav' && d.url) b.onFrameNav(d.url, d.title || '');
+        else if (d.type === 'wb-proxy-dt' && b.onDevTools) b.onDevTools(d);
         break;
       }
     }
   });
 
   const syncBrowsers = () => {
-    for (const [id] of browsers) {
-      if (!document.getElementById(`browser-${id}`)) browsers.delete(id);
+    for (const [id, b] of browsers) {
+      if (!document.getElementById(`browser-${id}`)) {
+        if (b.destroy) b.destroy();
+        browsers.delete(id);
+      }
     }
     $$('[data-browser]').forEach((root) => {
       const id = root.dataset.browser;
@@ -246,6 +250,7 @@
       const frame = $('[data-br-frame]', root);
       const stage = $('[data-br-stage]', root);
       const settingsEl = $('[data-br-settings]', root);
+      const devtoolsEl = $('[data-br-devtools]', root);
       const urlInput = $('[data-br-url]', root);
       const statusEl = $('[data-br-status]', root);
       const cookiesEl = $('[data-br-cookies]', root);
@@ -256,7 +261,78 @@
       const hist = [root.dataset.initUrl || homeURL];
       let histIdx = 0;
       let showingSettings = false;
+      let showingDevTools = false;
+      let dtTab = 'console';
       let settings = { homepage: homeURL, userAgent: '', allowJS: true, loadImages: true, allowLocalNetwork: false, insecureTLS: false };
+      let cookieList = [];
+      const dtLogs = [];
+      const dtNet = [];
+      let dtTraffic = [];
+      let dtTrafficFilter = '';
+      let dtTrafficWatch = true;
+      let trafficTimer = null;
+      let dtDOM = { html: '(Click Refresh DOM to inspect isolated document)', title: '', url: '', links: 0, scripts: 0, images: 0 };
+      let dtStorage = { local: {}, session: {} };
+
+      const fmtBytes = (n) => {
+        if (!n) return '0 B';
+        if (n < 1024) return `${n} B`;
+        if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
+        return `${(n / 1048576).toFixed(1)} MB`;
+      };
+
+      const renderTrafficRowsHTML = () => {
+        const q = dtTrafficFilter.trim().toLowerCase();
+        const filtered = dtTraffic.slice().reverse().filter((t) => {
+          if (!q) return true;
+          return String(t.url || '').toLowerCase().includes(q) ||
+            String(t.status || '').includes(q) ||
+            String(t.method || '').toLowerCase().includes(q) ||
+            String(t.contentType || '').toLowerCase().includes(q) ||
+            String(t.error || '').toLowerCase().includes(q);
+        });
+        if (!filtered.length) {
+          return '<tr class="wb-list-row"><td colspan="8">(No proxy traffic recorded yet)</td></tr>';
+        }
+        return filtered.map((t) => {
+          const isErr = !!t.error || (t.status >= 400);
+          const statusTxt = t.error ? `ERR (${t.status || 0})` : String(t.status || '');
+          const detail = t.error ? `${t.url} — ${t.error}` : t.url;
+          return `<tr class="wb-list-row${isErr ? ' wb-dt-err' : ''}"><td>${escHTML(t.time)}</td><td>${escHTML(t.method)}</td><td>${escHTML(statusTxt)}</td><td>${escHTML(t.contentType || '-')}</td><td>${escHTML(fmtBytes(t.bytes))}</td><td>${escHTML(t.durationMs)}</td><td>${t.cookiesSent || 0}/${t.cookiesSet || 0}</td><td>${escHTML(detail)}</td></tr>`;
+        }).join('');
+      };
+
+      const refreshProxyTraffic = async () => {
+        try {
+          const r = await fetch('/api/browser/traffic');
+          if (!r.ok) return;
+          const d = await r.json();
+          if (Array.isArray(d.entries)) {
+            dtTraffic = d.entries;
+            if (showingDevTools && dtTab === 'traffic') {
+              const tbody = $('[data-br-dt-tbody]', devtoolsEl);
+              const countBtn = $('[data-br-dt-tab="traffic"]', devtoolsEl);
+              if (countBtn) countBtn.textContent = `Proxy Traffic (${dtTraffic.length})`;
+              if (tbody) tbody.innerHTML = renderTrafficRowsHTML();
+              else renderDevTools();
+            }
+          }
+        } catch (_) {}
+      };
+
+      const syncTrafficPolling = () => {
+        if (trafficTimer) { clearInterval(trafficTimer); trafficTimer = null; }
+        if (showingDevTools && dtTab === 'traffic' && dtTrafficWatch) {
+          refreshProxyTraffic();
+          trafficTimer = setInterval(refreshProxyTraffic, 1500);
+        }
+      };
+
+      const sendDTCmd = (cmd, extra) => {
+        try {
+          if (frame.contentWindow) frame.contentWindow.postMessage(Object.assign({ type: 'wb-dt-cmd', cmd }, extra || {}), '*');
+        } catch (_) {}
+      };
 
       const refreshCookieCount = async () => {
         try {
@@ -264,7 +340,9 @@
           if (!r.ok) return;
           const d = await r.json();
           if (d.settings) { settings = d.settings; homeURL = settings.homepage || homeURL; }
+          if (Array.isArray(d.cookieList)) cookieList = d.cookieList;
           if (cookiesEl && typeof d.cookies === 'number') cookiesEl.textContent = `Cookies: ${d.cookies}`;
+          if (showingDevTools && dtTab === 'storage') renderDevTools();
         } catch (_) {}
       };
 
@@ -285,6 +363,78 @@
       };
 
       const escAttr = (s) => String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+      const escHTML = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+      const renderDevTools = () => {
+        if (!devtoolsEl || !showingDevTools) return;
+        const tabBtn = (k, label) => `<button type="button" class="wb-tab-btn ${dtTab === k ? 'active' : ''}" data-br-dt-tab="${k}">${label}</button>`;
+        let bodyHTML = '';
+        if (dtTab === 'console') {
+          const lines = dtLogs.length
+            ? dtLogs.map((l) => {
+                const cls = l.level === 'error' ? ' class="wb-dt-err"' : (l.level === 'warn' ? ' class="wb-dt-warn"' : '');
+                return `<div${cls}>[${escHTML(l.level.toUpperCase())}] ${escHTML(l.text)}</div>`;
+              }).join('')
+            : '<div>(No console output yet. Enable JavaScript in Settings to capture page logs.)</div>';
+          bodyHTML = `
+            <div class="wb-doc-view wb-dt-log" data-br-dt-log>${lines}</div>
+            <div class="wb-hbox">
+              <div class="wb-string-wrap wb-grow"><input class="wb-string" data-br-dt-eval placeholder="Evaluate JS in isolated page (e.g. document.title)..." autocomplete="off"></div>
+              <button type="button" class="wb-mini-btn" data-br-dt-act="eval">Run</button>
+              <button type="button" class="wb-mini-btn" data-br-dt-act="clear-console">Clear</button>
+            </div>`;
+        } else if (dtTab === 'network') {
+          const rows = dtNet.length
+            ? dtNet.map((n) => `<tr class="wb-list-row"><td>${escHTML(n.method)}</td><td>${escHTML(n.status)}</td><td>${escHTML(n.ms)}ms</td><td>${escHTML(n.url)}</td></tr>`).join('')
+            : '<tr class="wb-list-row"><td colspan="4">(No fetch / XHR requests recorded yet)</td></tr>';
+          bodyHTML = `
+            <div class="wb-hbox">
+              <div class="wb-readout wb-grow">Captured fetch / XMLHttpRequest traffic (${dtNet.length})</div>
+              <button type="button" class="wb-mini-btn" data-br-dt-act="clear-net">Clear</button>
+            </div>
+            <div class="wb-listview"><table class="wb-list-table"><thead><tr><th>Method</th><th>Status</th><th>Time</th><th>URL</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        } else if (dtTab === 'traffic') {
+          bodyHTML = `
+            <div class="wb-hbox">
+              <div class="wb-string-wrap wb-grow"><input class="wb-string" data-br-dt-tfilter value="${escAttr(dtTrafficFilter)}" placeholder="Filter proxy traffic (URL, status, MIME, error)..." autocomplete="off"></div>
+              <button type="button" class="wb-mini-btn" data-br-dt-act="toggle-watch">${dtTrafficWatch ? 'Pause' : 'Resume'}</button>
+              <button type="button" class="wb-mini-btn" data-br-dt-act="refresh-traffic">Refresh</button>
+              <button type="button" class="wb-mini-btn" data-br-dt-act="clear-traffic">Clear</button>
+            </div>
+            <div class="wb-listview"><table class="wb-list-table"><thead><tr><th>Time</th><th>Method</th><th>Status</th><th>Type</th><th>Size</th><th>ms</th><th>Ck</th><th>URL / Error</th></tr></thead><tbody data-br-dt-tbody>${renderTrafficRowsHTML()}</tbody></table></div>`;
+        } else if (dtTab === 'elements') {
+          const meta = `${dtDOM.title || '(untitled)'} | Links: ${dtDOM.links || 0} | Scripts: ${dtDOM.scripts || 0} | Images: ${dtDOM.images || 0}`;
+          bodyHTML = `
+            <div class="wb-hbox">
+              <div class="wb-readout wb-grow">${escHTML(meta)}</div>
+              <button type="button" class="wb-mini-btn" data-br-dt-act="refresh-dom">Refresh DOM</button>
+            </div>
+            <pre class="wb-doc-view wb-dt-dom">${escHTML(dtDOM.html)}</pre>`;
+        } else if (dtTab === 'storage') {
+          const cRows = cookieList.length
+            ? cookieList.map((c) => `<tr class="wb-list-row"><td>${escHTML(c.domain)}</td><td>${escHTML(c.name)}</td><td>${escHTML(String(c.value || '').slice(0, 40))}</td><td>${c.httpOnly ? 'HttpOnly ' : ''}${c.secure ? 'Secure' : ''}</td></tr>`).join('')
+            : '<tr class="wb-list-row"><td colspan="4">(No isolated server-side cookies)</td></tr>';
+          const fmtObj = (o) => {
+            const ks = Object.keys(o || {});
+            return ks.length ? ks.map((k) => `${k} = ${o[k]}`).join('\n') : '(empty)';
+          };
+          bodyHTML = `
+            <div class="wb-hbox">
+              <div class="wb-readout wb-grow">Server Cookies (${cookieList.length}) + In-Memory Isolated Storage</div>
+              <button type="button" class="wb-mini-btn" data-br-dt-act="refresh-storage">Refresh</button>
+            </div>
+            <div class="wb-listview"><table class="wb-list-table"><thead><tr><th>Domain</th><th>Cookie</th><th>Value</th><th>Flags</th></tr></thead><tbody>${cRows}</tbody></table></div>
+            <pre class="wb-doc-view wb-dt-dom">localStorage:\n${escHTML(fmtObj(dtStorage.local))}\n\nsessionStorage:\n${escHTML(fmtObj(dtStorage.session))}</pre>`;
+        }
+        devtoolsEl.innerHTML = `
+          <div class="wb-dt-bar">
+            <div class="wb-tab-bar">${tabBtn('console', `Console (${dtLogs.length})`)}${tabBtn('network', `Network (${dtNet.length})`)}${tabBtn('traffic', `Proxy Traffic (${dtTraffic.length})`)}${tabBtn('elements', 'Elements')}${tabBtn('storage', 'Storage')}</div>
+            <button type="button" class="wb-mini-btn" data-br-dt-act="close">Close</button>
+          </div>
+          <div class="wb-dt-body">${bodyHTML}</div>`;
+        const logEl = $('[data-br-dt-log]', devtoolsEl);
+        if (logEl) logEl.scrollTop = logEl.scrollHeight;
+      };
 
       const renderSettings = () => {
         if (!settingsEl) return;
@@ -311,11 +461,43 @@
 
       const state = {
         frame,
+        destroy: () => {
+          if (trafficTimer) { clearInterval(trafficTimer); trafficTimer = null; }
+        },
         onFrameNav: (u, title) => {
           if (urlInput && document.activeElement !== urlInput) urlInput.value = u;
           if (hist[histIdx] !== u) { hist.splice(histIdx + 1); hist.push(u); histIdx = hist.length - 1; }
           if (statusEl) statusEl.textContent = title ? `${title} — ${u}` : u;
           refreshCookieCount();
+          if (showingDevTools && dtTab === 'elements') sendDTCmd('dom');
+          if (showingDevTools && dtTab === 'storage') sendDTCmd('storage');
+        },
+        onDevTools: (d) => {
+          switch (d.kind) {
+            case 'console':
+              dtLogs.push({ level: d.level || 'log', text: d.text || '' });
+              if (dtLogs.length > 200) dtLogs.shift();
+              if (showingDevTools) renderDevTools();
+              break;
+            case 'eval-result':
+              dtLogs.push({ level: d.ok ? 'result' : 'error', text: (d.ok ? '<= ' : 'ERR: ') + (d.text || '') });
+              if (dtLogs.length > 200) dtLogs.shift();
+              if (showingDevTools) renderDevTools();
+              break;
+            case 'net':
+              dtNet.push({ method: d.method || 'GET', status: d.status ?? '', ms: d.ms ?? 0, url: d.url || '' });
+              if (dtNet.length > 200) dtNet.shift();
+              if (showingDevTools) renderDevTools();
+              break;
+            case 'dom':
+              dtDOM = d;
+              if (showingDevTools && dtTab === 'elements') renderDevTools();
+              break;
+            case 'storage':
+              dtStorage = { local: d.local || {}, session: d.session || {} };
+              if (showingDevTools && dtTab === 'storage') renderDevTools();
+              break;
+          }
         }
       };
       browsers.set(id, state);
@@ -354,6 +536,65 @@
           if (settingsEl) settingsEl.hidden = true;
           return;
         }
+        const dtTabBtn = e.target.closest('[data-br-dt-tab]');
+        if (dtTabBtn) {
+          dtTab = dtTabBtn.dataset.brDtTab;
+          renderDevTools();
+          syncTrafficPolling();
+          if (dtTab === 'elements') sendDTCmd('dom');
+          if (dtTab === 'storage') { refreshCookieCount(); sendDTCmd('storage'); }
+          if (dtTab === 'traffic') refreshProxyTraffic();
+          return;
+        }
+        const dtAct = e.target.closest('[data-br-dt-act]');
+        if (dtAct) {
+          switch (dtAct.dataset.brDtAct) {
+            case 'close':
+              showingDevTools = false;
+              if (devtoolsEl) devtoolsEl.hidden = true;
+              syncTrafficPolling();
+              break;
+            case 'clear-console':
+              dtLogs.length = 0;
+              renderDevTools();
+              break;
+            case 'clear-net':
+              dtNet.length = 0;
+              renderDevTools();
+              break;
+            case 'toggle-watch':
+              dtTrafficWatch = !dtTrafficWatch;
+              renderDevTools();
+              syncTrafficPolling();
+              break;
+            case 'refresh-traffic':
+              await refreshProxyTraffic();
+              break;
+            case 'clear-traffic':
+              await fetch(`/api/browser/action?id=${enc(id)}&op=clear-traffic`, { method: 'POST' });
+              dtTraffic = [];
+              renderDevTools();
+              break;
+            case 'refresh-dom':
+              sendDTCmd('dom');
+              break;
+            case 'refresh-storage':
+              await refreshCookieCount();
+              sendDTCmd('storage');
+              break;
+            case 'eval': {
+              const inp = $('[data-br-dt-eval]', devtoolsEl);
+              const code = (inp?.value || '').trim();
+              if (!code) break;
+              dtLogs.push({ level: 'eval', text: '> ' + code });
+              if (inp) inp.value = '';
+              renderDevTools();
+              sendDTCmd('eval', { code });
+              break;
+            }
+          }
+          return;
+        }
         const btn = e.target.closest('[data-br-act]');
         if (!btn) return;
         switch (btn.dataset.brAct) {
@@ -372,8 +613,44 @@
           case 'forward':
             if (histIdx < hist.length - 1) { histIdx++; navigateTo(hist[histIdx], false); }
             break;
+          case 'devtools':
+            showingDevTools = !showingDevTools;
+            if (showingDevTools) {
+              showingSettings = false;
+              if (stage) stage.hidden = false;
+              if (settingsEl) settingsEl.hidden = true;
+            }
+            if (devtoolsEl) devtoolsEl.hidden = !showingDevTools;
+            if (showingDevTools) {
+              renderDevTools();
+              if (dtTab === 'elements') sendDTCmd('dom');
+              if (dtTab === 'storage') { await refreshCookieCount(); sendDTCmd('storage'); }
+            }
+            syncTrafficPolling();
+            break;
+          case 'traffic':
+            if (showingDevTools && dtTab === 'traffic') {
+              showingDevTools = false;
+              if (devtoolsEl) devtoolsEl.hidden = true;
+            } else {
+              showingDevTools = true;
+              dtTab = 'traffic';
+              showingSettings = false;
+              if (stage) stage.hidden = false;
+              if (settingsEl) settingsEl.hidden = true;
+              if (devtoolsEl) devtoolsEl.hidden = false;
+              renderDevTools();
+              await refreshProxyTraffic();
+            }
+            syncTrafficPolling();
+            break;
           case 'settings':
             showingSettings = !showingSettings;
+            if (showingSettings && showingDevTools) {
+              showingDevTools = false;
+              if (devtoolsEl) devtoolsEl.hidden = true;
+              syncTrafficPolling();
+            }
             if (stage) stage.hidden = showingSettings;
             if (settingsEl) settingsEl.hidden = !showingSettings;
             if (showingSettings) { await refreshCookieCount(); renderSettings(); }
@@ -390,6 +667,26 @@
 
       urlInput?.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); navigateTo(urlInput.value, true); }
+      });
+
+      root.addEventListener('input', (e) => {
+        if (e.target.matches('[data-br-dt-tfilter]')) {
+          dtTrafficFilter = e.target.value || '';
+          const tbody = $('[data-br-dt-tbody]', devtoolsEl);
+          if (tbody) tbody.innerHTML = renderTrafficRowsHTML();
+        }
+      });
+
+      root.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target.matches('[data-br-dt-eval]')) {
+          e.preventDefault();
+          const code = (e.target.value || '').trim();
+          if (!code) return;
+          dtLogs.push({ level: 'eval', text: '> ' + code });
+          e.target.value = '';
+          renderDevTools();
+          sendDTCmd('eval', { code });
+        }
       });
 
       refreshCookieCount();
@@ -667,6 +964,15 @@
       }
     });
   };
+
+  document.addEventListener('click', (e) => {
+    const zbtn = e.target.closest('[data-mv-zoom]');
+    if (!zbtn) return;
+    const stage = document.getElementById(`mv-stage-${zbtn.dataset.mvZoom}`);
+    if (!stage) return;
+    const actual = stage.classList.toggle('actual-size');
+    zbtn.textContent = actual ? 'Fit' : '1:1';
+  });
 
   document.addEventListener('talkdom:done', () => { syncSelectionClasses(); syncTerminals(); syncBrowsers(); syncChromium(); });
   new MutationObserver(() => { syncTerminals(); syncBrowsers(); syncChromium(); }).observe(document.body, { childList: true, subtree: true });
