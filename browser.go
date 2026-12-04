@@ -83,9 +83,22 @@ func saveBrowserState(root string, st browserState) {
 	_ = os.WriteFile(p.StateFile, append(b, '\n'), 0644)
 }
 
+func snapChromiumProfileBase() string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	return filepath.Join(home, "snap", "chromium", "common", "webbench")
+}
+
 func clearBrowserDataAndCache(root string) error {
 	p := projectBrowserPaths(root)
-	for _, d := range []string{p.ProfileDir, p.CacheDir} {
+	tmpFallback := filepath.Join(os.TempDir(), fmt.Sprintf("webbench-browser-%d", os.Geteuid()))
+	targets := []string{p.ProfileDir, p.CacheDir, tmpFallback}
+	if snapBase := snapChromiumProfileBase(); snapBase != "" {
+		targets = append(targets, snapBase)
+	}
+	for _, d := range targets {
 		if err := os.RemoveAll(d); err != nil {
 			return err
 		}
@@ -399,22 +412,49 @@ func (s *BrowserSession) start() error {
 	if bin == "" {
 		return errors.New("Chromium binary not found on host PATH (install chromium / google-chrome or set WEBBENCH_CHROMIUM_BIN)")
 	}
-	port, err := pickFreeLoopbackPort()
-	if err != nil {
-		return err
-	}
 	bp, err := ensureBrowserStorage(projectRoot)
 	if err != nil {
 		return err
 	}
-	reapProfileOwner(bp.ProfileDir)
+
+	err = s.launchWithProfile(bin, bp.ProfileDir, bp.CacheDir)
+	if err != nil && strings.Contains(err.Error(), "exit status 21") {
+		// Ubuntu Snap Chromium blocks hidden dot-dirs (~/.local/...) and isolates /tmp;
+		// $HOME/snap/chromium/common/ is always writable inside Snap confinement.
+		if snapBase := snapChromiumProfileBase(); snapBase != "" {
+			snapProf := filepath.Join(snapBase, "profile")
+			snapCache := filepath.Join(snapBase, "cache")
+			_ = os.MkdirAll(snapProf, 0700)
+			_ = os.MkdirAll(snapCache, 0700)
+			if retryErr := s.launchWithProfile(bin, snapProf, snapCache); retryErr == nil {
+				return nil
+			}
+		}
+		tmpBase := filepath.Join(os.TempDir(), fmt.Sprintf("webbench-browser-%d", os.Geteuid()))
+		tmpProfile := filepath.Join(tmpBase, "profile")
+		tmpCache := filepath.Join(tmpBase, "cache")
+		_ = os.MkdirAll(tmpProfile, 0700)
+		_ = os.MkdirAll(tmpCache, 0700)
+		if retryErr := s.launchWithProfile(bin, tmpProfile, tmpCache); retryErr == nil {
+			return nil
+		}
+	}
+	return err
+}
+
+func (s *BrowserSession) launchWithProfile(bin, profileDir, cacheDir string) error {
+	port, err := pickFreeLoopbackPort()
+	if err != nil {
+		return err
+	}
+	reapProfileOwner(profileDir)
 
 	args := []string{
 		"--remote-debugging-address=127.0.0.1",
 		fmt.Sprintf("--remote-debugging-port=%d", port),
 		"--remote-allow-origins=*",
-		"--user-data-dir=" + bp.ProfileDir,
-		"--disk-cache-dir=" + bp.CacheDir,
+		"--user-data-dir=" + profileDir,
+		"--disk-cache-dir=" + cacheDir,
 		fmt.Sprintf("--window-size=%d,%d", s.width, s.height),
 		"--no-first-run",
 		"--no-default-browser-check",
@@ -465,8 +505,8 @@ func (s *BrowserSession) start() error {
 
 func formatChromiumLaunchError(baseErr error, stderr string) error {
 	msg := strings.TrimSpace(stderr)
-	if len(msg) > 260 {
-		msg = msg[len(msg)-260:]
+	if len(msg) > 800 {
+		msg = msg[:800] + "…"
 	}
 	lower := strings.ToLower(msg)
 	hint := ""
