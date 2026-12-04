@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"golang.org/x/net/websocket"
@@ -299,6 +300,14 @@ func getOrStartBrowserSession(auth *AuthSession, id, initialURL string) (*Browse
 		browserSessionsMu.Unlock()
 		return s, nil
 	}
+	// Close any other Chromium session for this owner so two processes never contend on ./browser/data/profile/
+	var stale []*BrowserSession
+	for k, existing := range browserSessions {
+		if existing.OwnerToken == auth.Token {
+			stale = append(stale, existing)
+			delete(browserSessions, k)
+		}
+	}
 	s := &BrowserSession{
 		ID:         id,
 		OwnerToken: auth.Token,
@@ -311,6 +320,10 @@ func getOrStartBrowserSession(auth *AuthSession, id, initialURL string) (*Browse
 	}
 	browserSessions[key] = s
 	browserSessionsMu.Unlock()
+
+	for _, old := range stale {
+		old.Close()
+	}
 
 	if err := s.start(); err != nil {
 		s.mu.Lock()
@@ -372,6 +385,10 @@ func (s *BrowserSession) start() error {
 	if err != nil {
 		return err
 	}
+	// Clear any stale Singleton* lock files left behind by a previously killed Chromium process
+	for _, lockName := range []string{"SingletonLock", "SingletonSocket", "SingletonCookie"} {
+		_ = os.Remove(filepath.Join(bp.ProfileDir, lockName))
+	}
 
 	args := []string{
 		"--remote-debugging-address=127.0.0.1",
@@ -400,6 +417,7 @@ func (s *BrowserSession) start() error {
 	var stderrBuf bytes.Buffer
 	cmd := exec.Command(bin, args...)
 	cmd.Stderr = &stderrBuf
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("failed to launch Chromium (%s): %w", filepath.Base(bin), err)
 	}
@@ -818,6 +836,7 @@ func (s *BrowserSession) Close() {
 		_ = ws.Close()
 	}
 	if cmd != nil && cmd.Process != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		_ = cmd.Process.Kill()
 	}
 	if userData != "" {
