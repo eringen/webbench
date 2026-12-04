@@ -119,6 +119,7 @@ func reapExpiredSessions(now time.Time) {
 	for _, tok := range expiredTokens {
 		closeShellSessionsForOwner(tok)
 		closeBrowserSessionsForOwner(tok)
+		closeChromiumSessionsForOwner(tok)
 	}
 }
 
@@ -436,6 +437,7 @@ func lookupSession(token string, touchIdle bool) *AuthSession {
 	if expiredTok != "" {
 		closeShellSessionsForOwner(expiredTok)
 		closeBrowserSessionsForOwner(expiredTok)
+		closeChromiumSessionsForOwner(expiredTok)
 	}
 	if found != nil && found.UID != strconv.Itoa(os.Geteuid()) {
 		destroySession(found.Token)
@@ -473,6 +475,7 @@ func destroySession(token string) {
 	}
 	closeShellSessionsForOwner(token)
 	closeBrowserSessionsForOwner(token)
+	closeChromiumSessionsForOwner(token)
 }
 
 func remotePeerIP(r *http.Request) net.IP {
@@ -803,6 +806,18 @@ func serveDesktopIndexWithCSRF(w http.ResponseWriter, rawIndex []byte, sess *Aut
 
 func authGateMiddleware(inner http.Handler, loginTemplate []byte, desktopIndex []byte) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		// WBBrowser isolated proxy authenticates via per-session opaque token in URL path
+		// so sandboxed iframes (without allow-same-origin) never access Webbench cookies or storage.
+		if strings.HasPrefix(p, "/api/proxy/") {
+			if !isAllowedTransport(r) {
+				http.Error(w, "HTTPS required for remote access", http.StatusForbidden)
+				return
+			}
+			inner.ServeHTTP(w, r)
+			return
+		}
+
 		applySecurityHeaders(w)
 		w.Header().Set("Cache-Control", "no-store")
 
@@ -810,8 +825,6 @@ func authGateMiddleware(inner http.Handler, loginTemplate []byte, desktopIndex [
 			http.Error(w, "HTTPS required for remote access", http.StatusForbidden)
 			return
 		}
-
-		p := r.URL.Path
 		if p == "/api/auth/login" {
 			inner.ServeHTTP(w, r)
 			return

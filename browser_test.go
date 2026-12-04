@@ -1,41 +1,15 @@
 package main
 
 import (
-	"archive/zip"
 	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
+	"net/url"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
-	"time"
-
-	"golang.org/x/net/websocket"
 )
-
-type pipeListener struct {
-	ch     chan net.Conn
-	closed chan struct{}
-	once   sync.Once
-}
-
-func newPipeListener() *pipeListener {
-	return &pipeListener{ch: make(chan net.Conn, 1), closed: make(chan struct{})}
-}
-
-func (l *pipeListener) Accept() (net.Conn, error) {
-	select {
-	case c := <-l.ch:
-		return c, nil
-	case <-l.closed:
-		return nil, net.ErrClosed
-	}
-}
-func (l *pipeListener) Close() error { l.once.Do(func() { close(l.closed) }); return nil }
-func (l *pipeListener) Addr() net.Addr { return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0} }
 
 func TestBrowserURLNormalization(t *testing.T) {
 	cases := []struct {
@@ -47,9 +21,9 @@ func TestBrowserURLNormalization(t *testing.T) {
 		{"example.org/test", "https://example.org/test"},
 		{"localhost:8080", "http://localhost:8080"},
 		{"127.0.0.1:9090", "http://127.0.0.1:9090"},
-		{"file:///etc/passwd", "about:blank"},
-		{"javascript:alert(1)", "about:blank"},
-		{"data:text/html,hi", "about:blank"},
+		{"file:///etc/passwd", ""},
+		{"javascript:alert(1)", ""},
+		{"data:text/html,hi", ""},
 	}
 	for _, tc := range cases {
 		if got := normalizeBrowserURL(tc.in); got != tc.want {
@@ -58,241 +32,139 @@ func TestBrowserURLNormalization(t *testing.T) {
 	}
 }
 
-func TestBrowserFindChromiumOverride(t *testing.T) {
-	fakeBin := filepath.Join(t.TempDir(), "chromium")
-	if err := os.WriteFile(fakeBin, []byte("#!/bin/sh\n"), 0700); err != nil {
-		t.Fatal(err)
+func TestProxyBrowserHTMLAndCSSRewriting(t *testing.T) {
+	base, _ := url.Parse("https://example.com/docs/index.html")
+	cfg := defaultBrowserSettings()
+	raw := []byte(`<html><head><meta http-equiv="Content-Security-Policy" content="frame-ancestors 'none'"><link rel="stylesheet" href="/app.css"></head><body><a href="page2.html" target="_blank">Next</a><img src="/logo.png"><style>body{background:url(/bg.png)}</style></body></html>`)
+	got := string(rewriteHTMLDocument(raw, "/api/proxy/tok123", base, cfg))
+
+	for _, want := range []string{
+		`/api/proxy/tok123?u=https%3A%2F%2Fexample.com%2Fapp.css`,
+		`/api/proxy/tok123?u=https%3A%2F%2Fexample.com%2Fdocs%2Fpage2.html`,
+		`/api/proxy/tok123?u=https%3A%2F%2Fexample.com%2Flogo.png`,
+		`/api/proxy/tok123?u=https%3A%2F%2Fexample.com%2Fbg.png`,
+		`target="_self"`,
+		`wb-proxy-nav`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("rewritten HTML missing %q:\n%s", want, got)
+		}
 	}
-	t.Setenv("WEBBENCH_CHROMIUM_BIN", fakeBin)
-	if got := findChromiumBinary(); got != fakeBin {
-		t.Fatalf("findChromiumBinary() = %q, want %q", got, fakeBin)
+	if strings.Contains(got, "frame-ancestors") {
+		t.Errorf("expected upstream CSP meta tag to be stripped:\n%s", got)
+	}
+
+	// Disabling JS strips scripts and omits shim
+	cfg.AllowJS = false
+	noJS := string(rewriteHTMLDocument([]byte(`<html><head><script>alert(1)</script></head><body>ok</body></html>`), "/api/proxy/tok123", base, cfg))
+	if strings.Contains(noJS, "alert(1)") || strings.Contains(noJS, "wb-proxy-nav") {
+		t.Fatalf("expected JS stripped when AllowJS=false, got:\n%s", noJS)
 	}
 }
 
-func TestBrowserCDPEngineScreencastAndInput(t *testing.T) {
-	var mu sync.Mutex
-	var methods []string
-	ackReceived := make(chan struct{}, 1)
-
-	ln := newPipeListener()
-	srv := &http.Server{Handler: websocket.Handler(func(ws *websocket.Conn) {
-		for {
-			var req struct {
-				ID     int64          `json:"id"`
-				Method string         `json:"method"`
-				Params map[string]any `json:"params"`
-			}
-			if err := websocket.JSON.Receive(ws, &req); err != nil {
-				return
-			}
-			mu.Lock()
-			methods = append(methods, req.Method)
-			mu.Unlock()
-
-			_ = websocket.JSON.Send(ws, map[string]any{"id": req.ID, "result": map[string]any{}})
-
-			if req.Method == "Page.startScreencast" {
-				_ = websocket.JSON.Send(ws, map[string]any{
-					"method": "Page.screencastFrame",
-					"params": map[string]any{
-						"data":      "ZmFrZWpwZWc=",
-						"sessionId": 42,
-					},
-				})
-			}
-			if req.Method == "Page.screencastFrameAck" {
-				select {
-				case ackReceived <- struct{}{}:
-				default:
-				}
-			}
-		}
-	})}
-	go func() { _ = srv.Serve(ln) }()
-	defer func() { _ = srv.Close(); _ = ln.Close() }()
-
-	clientConn, serverConn := net.Pipe()
-	ln.ch <- serverConn
-	cfg, err := websocket.NewConfig("ws://127.0.0.1/devtools/page/1", "http://127.0.0.1/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	wsConn, err := websocket.NewClient(cfg, clientConn)
-	if err != nil {
-		t.Fatalf("websocket.NewClient failed: %v", err)
-	}
-
-	sess := &BrowserSession{
-		ID:      "test-cdp",
-		pending: make(map[int64]chan cdpMessage),
-		subs:    make(map[chan struct{}]struct{}),
-		width:   800,
-		height:  500,
-	}
-	defer sess.Close()
-
-	if err := sess.attachCDPConn(wsConn); err != nil {
-		t.Fatalf("attachCDPConn failed: %v", err)
-	}
-
-	select {
-	case <-ackReceived:
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for Page.screencastFrameAck")
-	}
-
-	snap := sess.snapshot()
-	if snap.Frame != "ZmFrZWpwZWc=" || !snap.Running {
-		t.Fatalf("unexpected browser snapshot: %+v", snap)
-	}
-
-	if err := sess.Navigate("example.com"); err != nil {
-		t.Fatalf("Navigate failed: %v", err)
-	}
-	if err := sess.DispatchInput(browserInputEvent{Kind: "mousePressed", X: 100, Y: 50, Button: "left"}); err != nil {
-		t.Fatalf("DispatchInput mousePressed failed: %v", err)
-	}
-	if err := sess.DispatchInput(browserInputEvent{Kind: "keyDown", Key: "a", Text: "a"}); err != nil {
-		t.Fatalf("DispatchInput keyDown failed: %v", err)
-	}
-
-	mu.Lock()
-	joined := strings.Join(methods, ",")
-	mu.Unlock()
-	for _, want := range []string{"Page.enable", "Emulation.setDeviceMetricsOverride", "Page.startScreencast", "Page.screencastFrameAck", "Page.navigate", "Input.dispatchMouseEvent", "Input.dispatchKeyEvent"} {
-		if !strings.Contains(joined, want) {
-			t.Errorf("missing CDP call %q in %q", want, joined)
-		}
-	}
-}
-
-func TestBrowserAppRenderAndAuthGate(t *testing.T) {
-	tmpDir := t.TempDir()
-	fsPath := filepath.Join(tmpDir, "filesystem.md")
-	cwd, _ := mustGetwd(), ""
-	handler := withTestAuth(t, newHandler(fsPath, cwd))
-
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/apps/browser", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/apps/browser status = %d", rec.Code)
-	}
-	body := rec.Body.String()
-	for _, want := range []string{"data-browser", "data-br-canvas", "data-br-url", "data-br-renderer"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("browser app HTML missing %q", want)
-		}
-	}
-
-	// Unauthenticated POST to /api/browser/input must be blocked by auth gate
-	rawHandler := newHandler(fsPath, cwd)
-	reqUnauth := httptest.NewRequest(http.MethodPost, "/api/browser/input?id=x", strings.NewReader(`{"kind":"mousePressed"}`))
-	recUnauth := httptest.NewRecorder()
-	rawHandler.ServeHTTP(recUnauth, reqUnauth)
-	if recUnauth.Code != http.StatusUnauthorized && recUnauth.Code != http.StatusForbidden {
-		t.Fatalf("expected 401/403 for unauthenticated /api/browser/input, got %d", recUnauth.Code)
-	}
-
-	// Valid JSON check
-	b, _ := json.Marshal(browserFrame{URL: "https://example.com", Running: true})
-	if !strings.Contains(string(b), `"running":true`) {
-		t.Fatalf("unexpected frame JSON: %s", b)
-	}
-}
-
-func TestChromiumProvisionManifestAndExtract(t *testing.T) {
-	sampleManifest := []byte(`{
-		"channels": {
-			"Stable": {
-				"version": "131.0.6778.85",
-				"downloads": {
-					"chrome-headless-shell": [
-						{"platform": "linux64", "url": "https://storage.googleapis.com/cft/linux64.zip"},
-						{"platform": "mac-arm64", "url": "https://storage.googleapis.com/cft/mac-arm64.zip"},
-						{"platform": "mac-x64", "url": "https://storage.googleapis.com/cft/mac-x64.zip"}
-					]
-				}
-			}
-		}
-	}`)
-	ver, dl, err := resolveCFTDownloadURL(sampleManifest, "darwin", "arm64")
-	if err != nil || ver != "131.0.6778.85" || !strings.HasSuffix(dl, "mac-arm64.zip") {
-		t.Fatalf("resolveCFTDownloadURL(darwin/arm64) = %q, %q, %v", ver, dl, err)
-	}
-	if _, _, err := resolveCFTDownloadURL(sampleManifest, "linux", "arm64"); err == nil {
-		t.Fatal("expected unsupported platform error for linux/arm64")
-	}
-
-	// Build a sample zip containing chrome-headless-shell and verify safe extraction + discovery
-	root := t.TempDir()
-	zipPath := filepath.Join(root, "cft.zip")
-	zf, err := os.Create(zipPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	zw := zip.NewWriter(zf)
-	w, err := zw.Create("chrome-headless-shell-test/chrome-headless-shell")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, _ = w.Write([]byte("#!/bin/sh\necho ok\n"))
-	_ = zw.Close()
-	_ = zf.Close()
-
-	dest := portableChromiumDir(root)
-	if err := extractChromiumZip(zipPath, dest); err != nil {
-		t.Fatalf("extractChromiumZip failed: %v", err)
-	}
-	bin := findPortableChromium(root)
-	if bin == "" || filepath.Base(bin) != "chrome-headless-shell" {
-		t.Fatalf("findPortableChromium() = %q, expected chrome-headless-shell", bin)
-	}
-	if info, err := os.Stat(bin); err != nil || info.Mode()&0111 == 0 {
-		t.Fatalf("expected executable permissions on %s: %v", bin, err)
-	}
-}
-
-func TestBrowserStructuredStorageAndClearData(t *testing.T) {
+func TestProxyBrowserIsolatedCookiesSettingsAndClearData(t *testing.T) {
 	origRoot := projectRoot
 	tmpRoot := t.TempDir()
 	projectRoot = tmpRoot
 	t.Cleanup(func() { projectRoot = origRoot })
 
-	bp, err := ensureBrowserStorage(tmpRoot)
-	if err != nil {
-		t.Fatal(err)
+	// 1. Server-side isolated cookie jar stores & matches cookies strictly under ./browser/data/cookies.json
+	u, _ := url.Parse("https://app.internal.lan/dashboard")
+	storeUpstreamCookies(tmpRoot, u, []*http.Cookie{
+		{Name: "sid", Value: "secret-123", Path: "/", HttpOnly: true, Secure: true},
+		{Name: "evil", Value: "x", Domain: "other.com"},
+	})
+	if !fileExists(filepath.Join(tmpRoot, "browser", "data", "cookies.json")) {
+		t.Fatal("expected isolated cookies.json under ./browser/data/")
 	}
-	saveBrowserState(tmpRoot, browserState{LastURL: "https://nixos.org"})
-	if err := os.WriteFile(filepath.Join(bp.ProfileDir, "Cookies"), []byte("cookie-data"), 0600); err != nil {
-		t.Fatal(err)
+	gotCookies := cookiesForUpstreamURL(tmpRoot, u)
+	if len(gotCookies) != 1 || gotCookies[0].Name != "sid" || gotCookies[0].Value != "secret-123" {
+		t.Fatalf("unexpected matched cookies: %+v", gotCookies)
 	}
-	if err := os.WriteFile(filepath.Join(bp.CacheDir, "entry.bin"), []byte("cache-data"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	// Put a marker in browser/runtime/ to ensure clear-data preserves downloaded portable Chromium!
-	rtMarker := filepath.Join(bp.Root, "runtime", "keep-me")
-	if err := os.MkdirAll(filepath.Dir(rtMarker), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(rtMarker, []byte("runtime"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	if got := loadBrowserState(tmpRoot).LastURL; got != "https://nixos.org" {
-		t.Fatalf("loadBrowserState().LastURL = %q", got)
+	// HTTP URL must not receive Secure cookie
+	httpURL, _ := url.Parse("http://app.internal.lan/dashboard")
+	if len(cookiesForUpstreamURL(tmpRoot, httpURL)) != 0 {
+		t.Fatal("Secure cookie leaked to plaintext HTTP URL")
 	}
 
+	// 2. Settings persist independently in ./browser/config/settings.json
 	fsPath := filepath.Join(tmpRoot, "filesystem.md")
 	handler := withTestAuth(t, newHandler(fsPath, ""))
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/browser/action?id=test&op=clear-data", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("clear-data failed: %d %s", rec.Code, rec.Body.String())
+	postSet := httptest.NewRequest(http.MethodPost, "/api/browser/settings", strings.NewReader(`{"homepage":"https://nixos.org","userAgent":"CustomUA","allowJS":false,"loadImages":true,"insecureTLS":true}`))
+	recSet := httptest.NewRecorder()
+	handler.ServeHTTP(recSet, postSet)
+	if recSet.Code != http.StatusOK {
+		t.Fatalf("POST /api/browser/settings failed: %d %s", recSet.Code, recSet.Body.String())
 	}
-	if fileExists(filepath.Join(bp.ProfileDir, "Cookies")) || fileExists(filepath.Join(bp.CacheDir, "entry.bin")) || fileExists(bp.StateFile) {
-		t.Fatal("expected profile cookies, cache, and state.json to be cleared")
+	var saved browserSettings
+	if err := json.Unmarshal(recSet.Body.Bytes(), &saved); err != nil || saved.Homepage != "https://nixos.org" || !saved.InsecureTLS || saved.AllowJS {
+		t.Fatalf("unexpected saved settings: %+v (%v)", saved, err)
 	}
-	if !fileExists(rtMarker) {
-		t.Fatal("clear-data must preserve ./browser/runtime/")
+
+	// 3. App render uses opaque sandboxed iframe (NO allow-same-origin!)
+	recApp := httptest.NewRecorder()
+	handler.ServeHTTP(recApp, httptest.NewRequest(http.MethodGet, "/api/apps/wbbrowser", nil))
+	if recApp.Code != http.StatusOK {
+		t.Fatalf("GET /api/apps/wbbrowser status = %d", recApp.Code)
+	}
+	body := recApp.Body.String()
+	if !strings.Contains(body, `data-br-frame`) || !strings.Contains(body, `/api/proxy/`) || strings.Contains(body, "allow-same-origin") {
+		t.Fatalf("expected isolated sandboxed iframe without allow-same-origin:\n%s", body)
+	}
+
+	// Chromium app is registered alongside WBBrowser
+	recChr := httptest.NewRecorder()
+	handler.ServeHTTP(recChr, httptest.NewRequest(http.MethodGet, "/api/apps/chromium", nil))
+	if recChr.Code != http.StatusOK || !strings.Contains(recChr.Body.String(), `data-chr-canvas`) {
+		t.Fatalf("GET /api/apps/chromium status = %d", recChr.Code)
+	}
+
+	// 4. Invalid proxy token is rejected
+	rawHandler := newHandler(fsPath, "")
+	recBadTok := httptest.NewRecorder()
+	rawHandler.ServeHTTP(recBadTok, httptest.NewRequest(http.MethodGet, "/api/proxy/invalidtoken?u=https://example.com", nil))
+	if recBadTok.Code != http.StatusUnauthorized && recBadTok.Code != http.StatusForbidden {
+		t.Fatalf("expected 401/403 for invalid proxy token, got %d", recBadTok.Code)
+	}
+
+	// 5. Clear Data wipes cookies.json and state.json while preserving settings.json
+	saveBrowserState(tmpRoot, browserState{LastURL: "https://nixos.org"})
+	recClear := httptest.NewRecorder()
+	handler.ServeHTTP(recClear, httptest.NewRequest(http.MethodPost, "/api/browser/action?id=test&op=clear-data", nil))
+	if recClear.Code != http.StatusOK {
+		t.Fatalf("clear-data failed: %d %s", recClear.Code, recClear.Body.String())
+	}
+	if countStoredCookies(tmpRoot) != 0 || loadBrowserState(tmpRoot).LastURL != "" {
+		t.Fatal("expected cookies and state to be cleared")
+	}
+	if loadBrowserSettings(tmpRoot).Homepage != "https://nixos.org" {
+		t.Fatal("clear-data should preserve ./browser/config/settings.json")
+	}
+}
+
+func TestProxyBrowserSSRFAndHostIsolation(t *testing.T) {
+	origPort := webbenchListenPort
+	webbenchListenPort = 8443
+	t.Cleanup(func() { webbenchListenPort = origPort })
+
+	// Default (allowLocalNet=false): blocks loopback, private LAN, metadata, unspecified; allows public IP
+	for _, ipStr := range []string{"127.0.0.1", "::1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.169.254", "0.0.0.0"} {
+		if blocked, _ := isBlockedUpstreamIP(net.ParseIP(ipStr), 80, false); !blocked {
+			t.Errorf("expected %s to be blocked when allowLocalNet=false", ipStr)
+		}
+	}
+	if blocked, reason := isBlockedUpstreamIP(net.ParseIP("93.184.216.34"), 443, false); blocked {
+		t.Errorf("expected public IP allowed, got blocked: %s", reason)
+	}
+
+	// Even with allowLocalNet=true: metadata (169.254.169.254) and Webbench's own port (127.0.0.1:8443) stay blocked!
+	if blocked, _ := isBlockedUpstreamIP(net.ParseIP("169.254.169.254"), 80, true); !blocked {
+		t.Error("metadata IP must ALWAYS be blocked")
+	}
+	if blocked, _ := isBlockedUpstreamIP(net.ParseIP("127.0.0.1"), 8443, true); !blocked {
+		t.Error("Webbench own listener port must ALWAYS be blocked")
+	}
+	if blocked, reason := isBlockedUpstreamIP(net.ParseIP("192.168.1.1"), 443, true); blocked {
+		t.Errorf("expected LAN router allowed when allowLocalNet=true, got: %s", reason)
 	}
 }

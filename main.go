@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"crypto/tls"
 	"embed"
 	"encoding/hex"
@@ -10,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -92,7 +92,7 @@ func main() {
 	flag.StringVar(&allowedUsername, "allow-user", "", "Restrict login to a specific OS username (defaults to current process UID owner)")
 	flag.BoolVar(&allowRootService, "allow-root", false, "Explicitly permit running Webbench as root (UID 0)")
 	provisionOnly := flag.Bool("provision-fish", false, "Download/setup project-local portable fish in ./fish and exit")
-	provisionChromium := flag.Bool("provision-chromium", false, "Download/setup project-local portable Chromium in ./browser and exit")
+	provisionChromium := flag.Bool("provision-chromium", false, "Download/setup portable Chrome for Testing in ./chromium/runtime and exit")
 	flag.StringVar(&projectRoot, "project", projectRoot, "Project root directory holding ./fish/{runtime,config,data,cache}")
 	flag.BoolVar(&showDots, "dotfiles", false, "Include hidden dotfiles in drawers")
 	flag.Parse()
@@ -102,11 +102,13 @@ func main() {
 	}
 
 	if *provisionChromium {
-		bin, ver, err := provisionPortableChromium(context.Background(), projectRoot, "")
+		bin, ver, err := provisionPortableChromium(projectRoot, func(pct int, stage string) {
+			fmt.Printf("[%3d%%] %s\n", pct, stage)
+		})
 		if err != nil {
 			log.Fatalf("provision-chromium failed: %v", err)
 		}
-		fmt.Printf("Portable Chromium provisioned:\n  version: %s\n  binary : %s\n", ver, bin)
+		fmt.Printf("Portable Chromium %s provisioned:\n  binary: %s\n", ver, bin)
 		return
 	}
 
@@ -122,6 +124,9 @@ func main() {
 	tlsEnabled := *useHTTPS || (*tlsCert != "" && *tlsKey != "")
 	if err := validateStartupSecurity(*addr, tlsEnabled); err != nil {
 		log.Fatalf("security check failed: %v", err)
+	}
+	if _, portStr, err := net.SplitHostPort(*addr); err == nil {
+		webbenchListenPort, _ = strconv.Atoi(portStr)
 	}
 	if fishErr != nil {
 		log.Printf("warning: portable fish setup failed: %v", fishErr)
@@ -179,6 +184,7 @@ func newHandler(fsFile, staticDir string) http.Handler {
 	mountUIEndpoints(mux, fsFile)
 	mountShellEndpoints(mux, fsFile)
 	mountBrowserEndpoints(mux)
+	mountChromiumEndpoints(mux)
 	mountWBCodeEndpoints(mux)
 
 	// Live top-bar memory readout (polled by talkDOM poll: 3s) + external filesystem change detector

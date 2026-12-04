@@ -2,7 +2,7 @@
 
 An Amiga-inspired desktop for your browser, backed by your real macOS or Linux machine. Browse drives and folders, edit files, open an interactive fish terminal, and build desktop apps with the included Go SDK.
 
-Webbench ships as a **single executable** containing the desktop frontend, Topaz fonts, talkDOM, UI components, a statically linked Git engine (`go-git`), a pure-Go SSH key/CDP browser controller, and a platform-specific fish shell. No separate frontend build, CDN access, git binary, `ssh-keygen`, or fish installation is needed to use the desktop.
+Webbench ships as a **single executable** containing the desktop frontend, Topaz fonts, talkDOM, UI components, a statically linked Git engine (`go-git`), a pure-Go SSH manager, a statically linked host-network proxy browser (**WBBrowser**), a browser IDE (**WBCode**), and a platform-specific fish shell. No separate frontend build, CDN access, git binary, `ssh-keygen`, browser binary, or fish installation is needed to use the desktop.
 
 ![Webbench desktop with a sample home drawer and the embedded fish terminal](docs/screenshots/desktop.png)
 
@@ -14,7 +14,7 @@ Webbench ships as a **single executable** containing the desktop frontend, Topaz
 - **Work with real files.** Create, rename, duplicate, edit, and delete files and folders. MultiView displays text and binary previews; watched directories refresh when files change outside Webbench.
 - **Use a real terminal.** The embedded fish shell runs in a PTY with full-screen TUI support (`vim`, `nvim`, `htop`, `less` via alternate screen buffer, scroll regions, and automatic window resize), distinct theme-aware colors for folders/files/executables/symlinks/archives, completion, command history, and streamed output.
 - **Code in the browser (WBCode).** Open **WBCode** for a statically linked, zero-dependency browser IDE with a host-filesystem Explorer, multi-tab syntax-highlighted editor, workspace search, isolated `./wbcode/` settings, and an integrated project-local `fish` terminal.
-- **Browse via host network.** Open **Chromium Browser** to browse using the host computer's network (DNS, VPN, LAN, and `127.0.0.1` services), rendered with WebGL and automatic 2D Canvas fallback, with an optional on-demand portable Chromium downloader.
+- **Browse via host network (WBBrowser).** Open **WBBrowser** for a 100% statically linked, zero-dependency host-network proxy browser with complete cookie, storage, and settings isolation from your local browser (`./browser/{config,data,cache}`).
 - **Manage SSH keys & daemon.** Use **SSH Manager** to generate OpenSSH keys (`ed25519`, `ecdsa`, `rsa`), organize keys into groups, inspect public keys and SHA256 fingerprints, manage `authorized_keys`, and restart/activate `sshd` via `sudo`.
 - **Customize the desktop (Workbench 3.1 Prefs).** Open the **Prefs** drawer on the desktop to configure **Palette**, **WBPattern**, **Font**, **Pointer**, **ScreenMode**, **IControl**, **Time**, and **Sound** (DisplayBeep flash & retro audio tone) with live **Save / Use / Reset** controls.
 - **Monitor the host.** See live memory usage in the desktop bar and open the included SysMonitor app.
@@ -32,7 +32,8 @@ Double-click the **Apps** drawer on the desktop, then double-click an app to ope
 | App | Purpose |
 | --- | --- |
 | **WBCode** | Statically linked, zero-dependency browser IDE editing the host filesystem with isolated `./wbcode/` settings and an integrated local `fish` terminal. |
-| **Chromium** | Browse through the host computer's network via headless Chromium rendered in WebGL (with 2D Canvas fallback) and an on-demand portable Chromium downloader. |
+| **WBBrowser** | 100% statically linked pure-Go host-network proxy browser with isolated server-side cookies (`./browser/data/cookies.json`), opaque-origin iframe sandboxing, anti-SSRF dial filtering, and separate `./browser/config/settings.json`. |
+| **Chromium** | Full headless host Chromium rendered over CDP WebSocket into a WebGL/2D Canvas viewport with project-local `./chromium/` profile and optional portable Chrome-for-Testing provisioning (`-provision-chromium`). |
 | **NixOS Config** | Detect NixOS, create/edit configurations via GUI or raw `.nix` files, manage generations, clone/pull Git config repos, and run `nixos-rebuild`. |
 | **SSH Manager** | Generate, name, and group OpenSSH keys, inspect public keys/fingerprints, edit `authorized_keys`, and restart/activate SSH via `sudo`. |
 | **WBDocker** | Manage containers and images across configured Docker contexts. |
@@ -48,18 +49,20 @@ Double-click the **Apps** drawer on the desktop, then double-click an app to ope
 - **Project-Local Isolated Storage**: All settings and workspace state live under `./wbcode/config/settings.json`, `./wbcode/data/state.json`, and `./wbcode/cache/` (relative to `-project`), never touching `~/.config/Code` or `~/.vscode`.
 - **Integrated Local Fish Terminal**: The built-in terminal pane uses Webbench's embedded, project-isolated `fish` PTY shell anchored to the active workspace directory.
 
-### Chromium Browser
+### WBBrowser
 
-**Chromium** runs a headless Chromium instance on the host machine controlled by a **statically linked pure-Go Chrome DevTools Protocol (CDP) & WebSocket engine** compiled into Webbench. All requests use the **host computer's network** (including host DNS, VPNs, LAN devices, and `localhost` services).
+**WBBrowser** is a 100% statically linked pure-Go host-network proxy browser compiled directly into `webbench` with zero external browser binaries or shared library dependencies. All HTTP/HTTPS traffic uses the **host computer's network** (DNS, VPN, LAN devices, and `127.0.0.1` services).
 
-- **WebGL with 2D Canvas Fallback**: Streams live Chromium frames onto a GPU-accelerated WebGL textured quad and automatically falls back to 2D Canvas (`drawImage`) if WebGL is unavailable, showing the active renderer in the status bar.
-- **Interactive Viewport**: Supports Back, Forward, Reload, address bar navigation, mouse clicks/movement, scroll wheel, keyboard typing, and automatic viewport resizing. Unsafe schemes (`file://`, `javascript:`, `data:`) are blocked.
-- **Portable Chromium Provisioner**: Automatically discovers `WEBBENCH_CHROMIUM_BIN`, system Chromium/Chrome/Brave/Edge, or a provisioned portable Chromium in `./browser/`. If none is installed, click **Download Portable Chromium** (with a live Amiga progress gauge) or run `./webbench -provision-chromium` to fetch Google's `chrome-headless-shell` (`linux/amd64`, `darwin/arm64`, `darwin/amd64`).
-- **Linux / NixOS / ARM64 Caveats**:
-  - Minimal Linux servers without desktop libraries may fail to launch `chrome-headless-shell` with missing shared libraries (e.g. `libatk-1.0.so.0`, `libnss3`, `libgbm1`). Install system Chromium (`apt-get install -y chromium` on Debian/Ubuntu, `dnf install -y chromium` on Fedora/RHEL, `pacman -S chromium` on Arch) — Webbench automatically prefers system Chromium once installed.
-  - On **NixOS**, upstream prebuilt Linux binaries require `programs.nix-ld.enable = true`; the cleanest setup is adding `chromium` to `environment.systemPackages` (auto-detected at `/run/current-system/sw/bin/chromium`).
-  - On **Linux ARM64**, Google does not publish Chrome-for-Testing zips; install system `chromium`.
-  - If Chromium fails to launch, Webbench displays the exact stderr error and OS-specific fix instructions directly inside the Chromium window.
+- **Complete Cookie & Storage Isolation**: Upstream `Set-Cookie` headers are never forwarded to your local browser, and your local browser's cookies are never sent upstream. All proxied cookies live strictly in `./browser/data/cookies.json`, while pages render inside a sandboxed `<iframe>` without `allow-same-origin` (enforcing an opaque origin with isolated in-memory `localStorage`/`sessionStorage`).
+- **Separate Settings (`./browser/config/settings.json`)**: Configure Homepage, User-Agent, JavaScript toggle, Image loading toggle, and **Allow Self-Signed TLS** (for LAN routers, Proxmox, NAS, etc.) independently from your browser.
+- **Session State & Clear Data**: Remembers the last visited URL in `./browser/data/state.json` and provides a **Clear Data** button to wipe isolated cookies, history, and `./browser/cache/`.
+
+### Chromium
+
+**Chromium** runs a full headless Chromium instance on the host machine and streams frames over Chrome DevTools Protocol (CDP) into a WebGL (with 2D Canvas fallback) viewport inside Webbench:
+
+- **Zero-Config Discovery & Portable Provisioning**: Automatically detects system Chromium/Chrome/Brave (including Ubuntu Snap with automatic confinement fallbacks), or click **Provision** (or run `./webbench -provision-chromium`) to download portable Chrome for Testing into `./chromium/runtime/`.
+- **Isolated Profile**: Stores browser profile, session state, and cache under `./chromium/{data,cache}` (separate from both your personal Chrome profile and WBBrowser's `./browser/`), with a **Clear Data** button that wipes profile/cache while keeping the provisioned runtime.
 
 ### SSH Manager
 
@@ -191,7 +194,6 @@ Use `./webbench -h` to see the available flags.
 | `-dir` | Unset | Serve frontend files from a directory instead of the embedded assets. |
 | `-dotfiles` | `false` | Include hidden files in drawers. |
 | `-provision-fish` | `false` | Prepare the embedded fish runtime and local configuration, then exit. |
-| `-provision-chromium` | `false` | Download and extract portable Chrome-for-Testing into `./browser`, then exit. |
 | `-allow-root` | `false` | Explicitly permit root operation. Avoid this for ordinary use. |
 
 For example, keep runtime files in a dedicated directory:
@@ -247,8 +249,7 @@ Single-executable distribution still creates writable runtime state:
 | `fish/data/fish/` | Fish history and persistent shell data. |
 | `fish/cache/fish/` | Shell cache. |
 | `fish/.bin/fish` | Extracted shell on macOS and the Linux disk fallback. |
-| `browser/runtime/` | On-demand portable Chromium (`chrome-headless-shell`) provisioned via UI or `-provision-chromium`. |
-| `browser/config/`, `browser/data/`, `browser/cache/` | Isolated Chromium profile/cookies (`data/profile/`), last session URL (`data/state.json`), and disk cache (`cache/`), clearable via **Clear Data**. |
+| `browser/config/`, `browser/data/`, `browser/cache/` | Isolated WBBrowser settings (`config/settings.json`), server-side cookies (`data/cookies.json`), last URL (`data/state.json`), and cache (`cache/`), clearable via **Clear Data**. |
 | `wbcode/config/`, `wbcode/data/`, `wbcode/cache/` | Isolated WBCode IDE settings (`settings.json`), workspace state (`state.json`), and cache. |
 
 Fish paths are relative to `-project`; `-fs` is configured independently. On Linux, Webbench first attempts to execute the embedded shell from an anonymous memory-backed file. Your host's files remain in their original locations.

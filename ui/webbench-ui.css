@@ -595,19 +595,32 @@ input[readonly], input[type="range"] { cursor: var(--wb-arrow-cursor), default; 
   border-right: 1px solid var(--wb-white);
   border-bottom: 1px solid var(--wb-white);
 }
+.wb-proxy-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: var(--wb-field);
+}
 .wb-browser-canvas {
   width: 100%;
   height: 100%;
   display: block;
   outline: none;
+  background: var(--wb-field);
   cursor: var(--wb-arrow-cursor), default;
-}
-.wb-browser-status {
-  flex-wrap: nowrap;
 }
 .wb-browser-err {
   white-space: pre-wrap;
-  user-select: text;
+  word-break: break-word;
+}
+.wb-browser-settings {
+  flex: 1;
+  min-height: 240px;
+  overflow: auto;
+}
+.wb-browser-status {
+  flex-wrap: nowrap;
 }
 
 /* ---------- WBCode (Statically Linked Browser IDE) ---------- */

@@ -2,6 +2,7 @@
 /webbench-*
 /dist/
 /browser/
+/chromium/
 /wbcode/
 /fish/.bin/
 /fish/cache/
