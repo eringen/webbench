@@ -712,7 +712,10 @@ func nixosActionSaveFile(w http.ResponseWriter, r *http.Request) wbui.Node {
 		return renderNixOSApp(r.Context(), st)
 	}
 	fullPath := filepath.Join(cfgDir, filename)
-	if err := os.WriteFile(fullPath, []byte(r.FormValue("content")), 0644); err != nil {
+	// Browser-native application/x-www-form-urlencoded encodes textarea line breaks as CRLF;
+	// normalize to LF before writing POSIX/NixOS configuration files.
+	content := strings.ReplaceAll(r.FormValue("content"), "\r\n", "\n")
+	if err := os.WriteFile(fullPath, []byte(content), 0644); err != nil {
 		st.Error = "Failed to save " + filename + ": " + err.Error()
 		return renderNixOSApp(r.Context(), st)
 	}

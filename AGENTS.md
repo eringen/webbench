@@ -97,7 +97,7 @@ Webbench has a single unified UI stack:
   2. Add a corresponding entry to the `Tools` dropdown menu in `index.html` so all SDK apps are accessible from both the `Apps` drawer and the `Tools` menu.
 
 ### Client Interactivity & Dialogs
-- **Prefer declarative talkDOM** (`sender`, `receiver`, `dblsender`, `X-TalkDOM-Trigger`) over ad-hoc event listeners.
+- **Prefer declarative talkDOM** (`sender`, `receiver`, `sender-dblclick`, `sender-submit`, `post:with:apply:`, `X-TalkDOM-Trigger`) over ad-hoc event listeners.
 - **Never use native browser dialogs** (`window.alert`, `window.confirm`, `window.prompt`). Always use:
   - `wbui.Confirm(...)` in talkDOM expressions, or
   - `window.wbDialogs.alert()`, `.confirm()`, `.prompt()`, `.pickPath()` in JS.

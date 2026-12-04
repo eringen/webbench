@@ -354,7 +354,7 @@ func renderDrawerContent(tree *FSTree, n *FSNode, mode string) wbui.Node {
 			sz = "Drawer"
 		}
 		rows.WriteString(fmt.Sprintf(
-			`<tr class="wb-list-row" data-path="%s" data-realpath="%s" sender="desktop select: %s" dblsender="windows get: /api/open?path=%s apply: append"><td class="wb-list-kind">%s</td><td>%s</td><td>%s</td><td>%s</td></tr>`,
+			`<tr class="wb-list-row" data-path="%s" data-realpath="%s" sender="desktop select: %s" sender-dblclick="windows get: /api/open?path=%s apply: append"><td class="wb-list-kind">%s</td><td>%s</td><td>%s</td><td>%s</td></tr>`,
 			htmlEscape(c.Path), htmlEscape(c.Meta["realpath"]), encP, encP,
 			htmlEscape(c.Name), htmlEscape(sz), htmlEscape(c.Meta["flags"]), htmlEscape(c.Meta["date"]),
 		))
@@ -570,10 +570,7 @@ func renderOpenWindow(w http.ResponseWriter, r *http.Request, fsFile string, tre
 		}
 		actions = append(actions, wbui.MiniButton("Info", fmt.Sprintf("windows get: /api/info?path=%s apply: append", encP)))
 		if fileURL != "" {
-			actions = append(actions, wbui.Raw(fmt.Sprintf(
-				`<button type="button" class="wb-mini-btn" data-mv-reload="%s" sender="%s">Reload</button>`,
-				id, htmlEscape(wbui.GetApply("live-"+id, fileURL, "text")),
-			)))
+			actions = append(actions, wbui.MiniButton("Reload", wbui.GetApply("live-"+id, fileURL, "text")))
 		}
 		return wbui.Window(wbui.WindowSpec{
 			ID:            id,

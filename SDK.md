@@ -2,7 +2,7 @@
 
 Webbench 3.1 ships with two complementary layers modeled after AmigaOS 3.1 **Intuition** and **GadTools**:
 
-1. **Webbench UI Library** (`ui/webbench-ui.css` + `ui/webbench-ui.js`) — 4-color AmigaOS 3.1 CSS components and declarative **[talkDOM](https://talkdom.org)** widget methods (`ui-cycle:`, `ui-check:`, `ui-mx:`, `ui-tab:`, `ui-submit:to:`).
+1. **Webbench UI Library** (`ui/webbench-ui.css` + `ui/webbench-ui.js`) — 4-color AmigaOS 3.1 CSS components and declarative **[talkDOM](https://talkdom.org)** widget methods (`ui-cycle:`, `ui-check:`, `ui-mx:`, `ui-tab:`) alongside native talkDOM form submission (`post:with:apply:`).
 2. **Go UI SDK** (`pkg/wbui`) — Composable Go component builders, talkDOM message/trigger helpers, and an application registry (`wbui.Registry`) that mounts HTTP endpoints and publishes apps into `filesystem.md` automatically.
 
 ---
@@ -90,7 +90,7 @@ Registering the app (`appRegistry.Register(newNixGenerationsApp())`) automatical
 | Builder | GadTools Kind | Description |
 | --- | --- | --- |
 | `wbui.Button(label, sender)` | `BUTTON_KIND` | Raised 3D Intuition action button |
-| `wbui.SubmitButton(label, outRecv, formID, url)` | `BUTTON_KIND` | Serializes `formID` and POSTs to `url` via `ui-submit:to:` |
+| `wbui.SubmitButton(label, outRecv, formID, url)` | `BUTTON_KIND` | Serializes `formID` and POSTs to `url` via native talkDOM `post:with:apply:` |
 | `wbui.StringInput(id, name, val, placeholder)` | `STRING_KIND` | Signature double-bevel Amiga text input |
 | `wbui.Cycle(id, name, options, selected)` | `CYCLE_KIND` | Iconic `↻` cycle button advancing through `options` |
 | `wbui.Checkbox(id, name, label, checked)` | `CHECKBOX_KIND` | Recessed 16×16 checkmark toggle |
@@ -104,7 +104,7 @@ Registering the app (`appRegistry.Register(newNixGenerationsApp())`) automatical
 ### talkDOM Helpers
 - `wbui.Send(receiver, selectorAndArgs)` — Builds a talkDOM message string
 - `wbui.GetApply(receiver, url, mode)` — Builds `<receiver> get: <url> apply: <mode>`
-- `wbui.Submit(outReceiver, formID, url)` — Builds `<outReceiver> ui-submit: <formID> to: <url>`
+- `wbui.Submit(outReceiver, formID, url)` — Builds `<outReceiver> post: <url> with: <formID> apply: inner`
 - `wbui.Confirm(receiver, prompt, next)` — Wraps `next` behind `confirm:`
 - `wbui.Pipe(steps...)` / `wbui.Chain(chains...)` — Joins steps with `|` or `;`
 - `wbui.SetTrigger(w, chains...)` — Emits the `X-TalkDOM-Trigger` HTTP response header
@@ -135,7 +135,7 @@ You can also author standalone HTML partials without Go using [`ui/webbench-ui.c
 
 <!-- Submit Form via talkDOM -->
 <button type="button" class="wb-btn"
-        sender="output ui-submit: my-form to: /api/save">
+        sender="output post: /api/save with: my-form apply: inner">
   Save
 </button>
 <div receiver="output"></div>

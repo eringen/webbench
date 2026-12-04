@@ -470,7 +470,8 @@ func renderWBTaskBody(ctx context.Context, q wbTaskQuery, notice, errMsg string)
 	}
 
 	refreshQ := encodeWBTaskQuery(q)
-	filterForm := wbui.Form("wbtask-filter-form",
+	filterForm := wbui.FormSubmit("wbtask-filter-form",
+		wbui.Submit("wbtask-root", "wbtask-filter-form", "/api/apps/wbtask/filter"),
 		wbui.Grid2(
 			wbui.Field("Filter", wbui.StringInput("wbtask-q", "q", q.Filter, "name, cmd, user, or PID...")),
 			wbui.Field("Sort By", wbui.Cycle("wbtask-sort", "sort", []string{"CPU %", "MEM %", "RSS", "PID", "Name"}, q.SortBy)),
@@ -480,7 +481,7 @@ func renderWBTaskBody(ctx context.Context, q wbTaskQuery, notice, errMsg string)
 			wbui.Field("Limit", wbui.Cycle("wbtask-limit", "limit", []string{"50", "100", "250", "All"}, q.Limit)),
 		),
 		wbui.HBox(
-			wbui.SubmitButton("Apply Filter", "wbtask-root", "wbtask-filter-form", "/api/apps/wbtask/filter"),
+			wbui.NativeSubmitButton("Apply Filter", "", ""),
 			wbui.Button("Refresh Now", wbui.GetApply("wbtask-root", "/api/apps/wbtask/list?"+refreshQ, "inner")),
 			wbui.Button("Reset", wbui.GetApply("wbtask-root", "/api/apps/wbtask/list", "inner")),
 		),

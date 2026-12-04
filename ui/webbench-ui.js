@@ -149,7 +149,6 @@
     'wb-menu:': (el, name) => $$('.wb-menu', el).forEach((m) =>
       m.classList.toggle('open', name !== 'none' && m.dataset.menu === name && !m.classList.contains('open'))),
     'wb-redirect:': (_el, target) => { window.location.replace(target || '/'); },
-    'wb-toggle:': (el, cls) => el.classList.toggle(cls),
     'wb-theme:': (_el, mode) => {
       const cur = window.wbPrefs?.get?.() || {};
       const dark = mode === 'toggle' ? cur.palette !== 'dark' : mode === 'dark';
@@ -176,7 +175,6 @@
     },
     'wb-close:': (_el, id) => $(`#${id}`)?.remove(),
     'wb-close-active:': () => $('.wb-window.active')?.remove(),
-    'wb-clear:': (el) => { el.innerHTML = ''; },
     'wb-zoom:': (_el, id) => { const w = $(`#${id}`); if (w) { w.classList.toggle('zoomed'); focusWin(w); } },
     'wb-depth:': (el, id) => {
       const w = $(`#${id}`), ws = $$('.wb-window', el);
@@ -226,34 +224,13 @@
       $$(':scope > .wb-tab-bar > .wb-tab-btn', el).forEach((b) => b.classList.toggle('active', b.dataset.tab === key));
       $$(':scope > .wb-tab-panel', el).forEach((p) => p.classList.toggle('active', p.dataset.panel === key));
       return key;
-    },
-    'ui-submit:to:': async (el, formId, endpoint) => {
-      const form = $(`#${formId}`);
-      if (!form) return '';
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-        body: new URLSearchParams(new FormData(form)).toString()
-      });
-      const text = await res.text();
-      if (el) el.innerHTML = text;
-      const trig = res.headers.get('X-TalkDOM-Trigger');
-      if (trig) talkDOM.send(trig);
-      return text;
     }
   });
 
-  /* ---------- Intuition Event Delegation (Double-Click, Drag/Resize, Window Dedupe, Clock) ---------- */
-  document.addEventListener('dblclick', (e) => {
-    const el = e.target.closest('[dblsender]');
-    if (el) talkDOM.send(el.getAttribute('dblsender'));
-  });
-
-  document.addEventListener('submit', (e) => e.preventDefault());
-
+  /* ---------- Intuition Event Delegation (Drag/Resize, Window Dedupe, Clock) ---------- */
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && e.target.matches('form .wb-string')) {
-      const btn = e.target.form?.querySelector('[sender*="ui-submit:"]');
+    if (e.key === 'Enter' && e.target.matches('form:not([sender-submit]) .wb-string')) {
+      const btn = e.target.form?.querySelector('[sender*=" with: "]');
       if (btn) { e.preventDefault(); btn.click(); }
     }
   });

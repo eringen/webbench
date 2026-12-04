@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="ui/webbench-ui.css">
   <script src="ui/wb-theme.js"></script>
   <script src="ui/wb-csrf.js"></script>
+  <script>window.talkDOMConfig = { csrfMeta: 'wb-csrf', csrfHeader: 'X-Webbench-CSRF' };</script>
   <script src="vendor-assets/talkdom.min.js"></script>
 </head>
 <body class="wb-body">
@@ -21,7 +22,7 @@
       <div class="wb-menu" data-menu="webbench">
         <button type="button" class="wb-menu-trigger" sender="menubar wb-menu: webbench">Webbench</button>
         <div class="wb-dropdown" role="menu">
-          <button type="button" role="menuitem" sender="desktop wb-toggle: backdrop; menubar wb-menu: none">
+          <button type="button" role="menuitem" sender="desktop toggle: backdrop; menubar wb-menu: none">
             <span>Backdrop</span><kbd>A B</kbd>
           </button>
           <button type="button" role="menuitem" sender="windows get: /api/win?kind=shell apply: append; menubar wb-menu: none">

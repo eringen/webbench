@@ -285,8 +285,8 @@
     if (!term) {
       if (e.key === 'Escape') { talkDOM.send('menubar wb-menu: none'); return; }
       if (e.key === 'Enter') {
-        const item = e.target.closest('.wb-icon[dblsender], .wb-list-row[dblsender]');
-        if (item) { e.preventDefault(); talkDOM.send(item.getAttribute('dblsender')); }
+        const item = e.target.closest('.wb-icon[sender-dblclick], .wb-list-row[sender-dblclick]');
+        if (item) { e.preventDefault(); talkDOM.send(item.getAttribute('sender-dblclick')); }
       }
       return;
     }
@@ -1100,29 +1100,33 @@
 
   document.addEventListener('click', (e) => {
     const zbtn = e.target.closest('[data-mv-zoom]');
-    if (zbtn) {
-      const stage = document.getElementById(`mv-stage-${zbtn.dataset.mvZoom}`);
-      if (!stage) return;
-      const actual = stage.classList.toggle('actual-size');
-      zbtn.textContent = actual ? 'Fit' : '1:1';
-      return;
-    }
-    const rbtn = e.target.closest('[data-mv-reload]');
-    if (rbtn) {
-      const win = document.getElementById(rbtn.dataset.mvReload);
-      const infoEl = win && $('.wb-subbar-info', win);
-      if (infoEl) {
-        if (!infoEl.dataset.origInfo) infoEl.dataset.origInfo = infoEl.textContent;
-        infoEl.textContent = '[BUSY] Reloading...';
-      }
+    if (!zbtn) return;
+    const stage = document.getElementById(`mv-stage-${zbtn.dataset.mvZoom}`);
+    if (!stage) return;
+    const actual = stage.classList.toggle('actual-size');
+    zbtn.textContent = actual ? 'Fit' : '1:1';
+  });
+
+  // Drive MultiView busy subbar indicator directly from talkDOM's native request lifecycle
+  document.addEventListener('talkdom:start', (e) => {
+    const target = e.target;
+    if (!target || !target.matches?.('.wb-doc-view[receiver]')) return;
+    const infoEl = target.closest('.wb-window')?.querySelector('.wb-subbar-info');
+    if (infoEl) {
+      if (!infoEl.dataset.origInfo) infoEl.dataset.origInfo = infoEl.textContent;
+      infoEl.textContent = '[BUSY] Loading...';
     }
   });
 
-  document.addEventListener('talkdom:done', () => {
+  const clearMultiViewBusy = () => {
     $$('.wb-subbar-info[data-orig-info]').forEach((el) => {
       el.textContent = el.dataset.origInfo;
       delete el.dataset.origInfo;
     });
+  };
+  document.addEventListener('talkdom:error', clearMultiViewBusy);
+  document.addEventListener('talkdom:done', () => {
+    clearMultiViewBusy();
     syncSelectionClasses(); syncTerminals(); syncBrowsers(); syncChromium(); syncMultiView();
   });
   new MutationObserver(() => { syncTerminals(); syncBrowsers(); syncChromium(); syncMultiView(); }).observe(document.body, { childList: true, subtree: true });

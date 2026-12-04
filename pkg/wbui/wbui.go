@@ -60,9 +60,9 @@ func GetApply(receiver, url, mode string) string {
 	return fmt.Sprintf("%s get: %s apply: %s", receiver, url, mode)
 }
 
-// Submit builds "<outReceiver> ui-submit: <formID> to: <endpoint>".
+// Submit builds "<outReceiver> post: <endpoint> with: <formID> apply: inner" using native talkDOM form submission.
 func Submit(outReceiver, formID, endpoint string) string {
-	return fmt.Sprintf("%s ui-submit: %s to: %s", outReceiver, formID, endpoint)
+	return fmt.Sprintf("%s post: %s with: %s apply: inner", outReceiver, endpoint, formID)
 }
 
 // Confirm gates a talkDOM message chain behind a native confirmation prompt.
@@ -156,10 +156,17 @@ func TabsActive(id, activeKey string, tabs ...Tab) Node {
 		esc(id), bar.String(), panels.String()))
 }
 
-// Form wraps GadTools inputs so SubmitButton / ui-submit:to: can serialize them.
+// Form wraps GadTools inputs so SubmitButton / post:with:apply: can serialize them.
 func Form(id string, children ...Node) Node {
 	return Raw(fmt.Sprintf(`<form id="%s" class="wb-vbox">%s</form>`,
 		esc(id), renderAll(children)))
+}
+
+// FormSubmit wraps GadTools inputs with a native talkDOM sender-submit handler,
+// supporting Enter-key submission and clicked submitter name/value forwarding.
+func FormSubmit(id, senderExpr string, children ...Node) Node {
+	return Raw(fmt.Sprintf(`<form id="%s" class="wb-vbox" sender-submit="%s">%s</form>`,
+		esc(id), esc(senderExpr), renderAll(children)))
 }
 
 // Receiver creates a named talkDOM target container.
@@ -187,6 +194,16 @@ func Button(label, senderExpr string) Node {
 // SubmitButton serializes formID and POSTs it to endpoint, applying the response to outReceiver.
 func SubmitButton(label, outReceiver, formID, endpoint string) Node {
 	return Button(label, Submit(outReceiver, formID, endpoint))
+}
+
+// NativeSubmitButton renders a native <button type="submit"> for use inside FormSubmit,
+// forwarding optional name/value as the form submitter through talkDOM.
+func NativeSubmitButton(label, name, value string) Node {
+	attrs := ""
+	if name != "" {
+		attrs = fmt.Sprintf(` name="%s" value="%s"`, esc(name), esc(value))
+	}
+	return Raw(fmt.Sprintf(`<button type="submit" class="wb-btn"%s>%s</button>`, attrs, esc(label)))
 }
 
 // StringInput renders an authentic double-bevel Amiga GadTools STRING_KIND input.
@@ -350,7 +367,7 @@ func IconSVG(iconType string) Node {
 // Icon renders a selectable & double-clickable 2-state Amiga Webbench icon.
 func Icon(label, iconType, nodePath, realPath, senderExpr, dblSenderExpr string) Node {
 	return Raw(fmt.Sprintf(
-		`<button type="button" class="wb-icon" data-path="%s" data-realpath="%s" sender="%s" dblsender="%s">%s<span class="wb-icon-label">%s</span></button>`,
+		`<button type="button" class="wb-icon" data-path="%s" data-realpath="%s" sender="%s" sender-dblclick="%s">%s<span class="wb-icon-label">%s</span></button>`,
 		esc(nodePath), esc(realPath), esc(senderExpr), esc(dblSenderExpr), IconSVG(iconType).Render(), esc(label),
 	))
 }

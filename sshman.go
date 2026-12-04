@@ -628,7 +628,8 @@ func sshActionAddAuthorizedKey(w http.ResponseWriter, r *http.Request) wbui.Node
 		return wbui.AlertBanner("Forbidden: owner session required")
 	}
 	st := sshViewState{Tab: "authorized"}
-	if err := appendAuthorizedKey(r.FormValue("pubkey")); err != nil {
+	pubkey := strings.ReplaceAll(r.FormValue("pubkey"), "\r\n", "\n")
+	if err := appendAuthorizedKey(pubkey); err != nil {
 		st.Error = err.Error()
 		return renderSSHManager(r.Context(), st)
 	}

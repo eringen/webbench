@@ -716,6 +716,12 @@ input[readonly], input[type="range"] { cursor: var(--wb-arrow-cursor), default; 
   max-height: none;
 }
 
+/* ---------- talkDOM Native Request Busy Indicator ---------- */
+.wb-doc-view.talkdom-loading,
+.wb-readout.talkdom-loading {
+  color: var(--wb-dim);
+}
+
 /* ---------- MultiView Image Viewer ---------- */
 .wb-multiview-img-body {
   display: flex;

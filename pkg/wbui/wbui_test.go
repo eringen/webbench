@@ -61,7 +61,7 @@ func TestGadToolsWidgetsAndRegistry(t *testing.T) {
 		`data-index="1"`,
 		`ui-check: toggle`,
 		`ui-mx: gui`,
-		`ui-submit: f1 to: /api/apps/demo/save`,
+		`post: /api/apps/demo/save with: f1 apply: inner`,
 		`width:75%`,
 	} {
 		if !strings.Contains(html, want) {
@@ -77,6 +77,12 @@ func TestGadToolsWidgetsAndRegistry(t *testing.T) {
 	mux.ServeHTTP(recPost, reqPost)
 	if recPost.Code != http.StatusOK || !strings.Contains(recPost.Body.String(), "host=nixos,mode=PAL") {
 		t.Fatalf("POST action failed: %d %s", recPost.Code, recPost.Body.String())
+	}
+
+	// 3. Test FormSubmit + NativeSubmitButton markup
+	fHTML := FormSubmit("f2", Submit("out2", "f2", "/api/apps/demo/save"), NativeSubmitButton("Publish", "action", "publish")).Render()
+	if !strings.Contains(fHTML, `sender-submit="out2 post: /api/apps/demo/save with: f2 apply: inner"`) || !strings.Contains(fHTML, `type="submit" class="wb-btn" name="action" value="publish"`) {
+		t.Fatalf("unexpected FormSubmit markup: %s", fHTML)
 	}
 	if recPost.Header().Get("X-TalkDOM-Trigger") != "status text: Saved" {
 		t.Fatalf("unexpected trigger header: %q", recPost.Header().Get("X-TalkDOM-Trigger"))

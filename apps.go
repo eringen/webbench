@@ -153,7 +153,7 @@ func newGadToolsGalleryApp() *wbui.App {
 							),
 							wbui.HBox(
 								wbui.SubmitButton("Apply GadTools Form", "gt-result", "gt-form", "/api/apps/gadtools/submit"),
-								wbui.Button("Toggle Backdrop", "desktop wb-toggle: backdrop"),
+								wbui.Button("Toggle Backdrop", "desktop toggle: backdrop"),
 							),
 							wbui.Receiver("gt-result", wbui.Readout("Adjust gadgets above and click Apply GadTools Form.", false)),
 						),
@@ -175,7 +175,7 @@ func newGadToolsGalleryApp() *wbui.App {
 										{"Checkbox", "wbui.Checkbox(...)", "ui-check:"},
 										{"MX Radio", "wbui.MX(...)", "ui-mx:"},
 										{"Tabs", "wbui.Tabs(...)", "ui-tab:"},
-										{"Form Submit", "wbui.SubmitButton(...)", "ui-submit:to:"},
+										{"Form Submit", "wbui.SubmitButton(...)", "post:with:apply:"},
 									},
 								),
 							),

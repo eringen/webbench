@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="ui/webbench-ui.css">
   <script src="ui/wb-theme.js"></script>
   <script src="ui/wb-csrf.js"></script>
+  <script>window.talkDOMConfig = { csrfMeta: 'wb-csrf', csrfHeader: 'X-Webbench-CSRF' };</script>
   <script src="vendor-assets/talkdom.min.js"></script>
 </head>
 <body class="wb-body">
@@ -36,7 +37,7 @@
             <span class="wb-subbar-info">Enter host system credentials to unlock Webbench</span>
           </div>
           <div class="wb-win-body">
-            <form id="login-form" class="wb-vbox" autocomplete="on">
+            <form id="login-form" class="wb-vbox" autocomplete="on" sender-submit="login-status post: /api/auth/login with: login-form apply: inner">
               <input type="hidden" name="csrf_token" value="__WB_CSRF_TOKEN__">
               <section class="wb-bevelbox">
                 <div class="wb-bevelbox-title">Host OS Login</div>
@@ -75,7 +76,7 @@
               </div>
 
               <div class="wb-req-actions">
-                <button type="button" class="wb-btn" sender="login-status ui-submit: login-form to: /api/auth/login">Login</button>
+                <button type="submit" class="wb-btn">Login</button>
               </div>
             </form>
           </div>
@@ -88,5 +89,12 @@
   </div>
 
   <script src="ui/webbench-ui.js"></script>
+  <script>
+    document.querySelector('[receiver="login-status"]')?.addEventListener('talkdom:error', (e) => {
+      const code = e.detail?.error;
+      const msg = code === 429 ? 'Too many login attempts. Please wait 60 seconds.' : 'Authentication failed - unauthorized or invalid credentials.';
+      e.currentTarget.innerHTML = `<div class="wb-sysalert">${msg}</div>`;
+    });
+  </script>
 </body>
 </html>
