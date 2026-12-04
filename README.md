@@ -201,9 +201,11 @@ git tag -a v3.1.0 -m "Webbench v3.1.0"
 git push origin v3.1.0
 ```
 
-Use a new `vMAJOR.MINOR.PATCH` tag for each release. Tags such as `v3.2.0-rc.1` produce prereleases. The workflow uploads the four standalone executables and `checksums.txt`, generates release notes, and publishes only after all uploads succeed. It uses GitHub's built-in token; no additional secrets are required.
+Use a new version tag for each release: `v1`, `v3.1`, and `v3.1.0` are all supported. Tags such as `v3.2.0-rc.1` produce prereleases. The workflow uploads the four standalone executables and `checksums.txt`, generates release notes, and publishes only after all uploads succeed. Publishing a release through GitHub also triggers the binary build. It uses GitHub's built-in token; no additional secrets are required.
 
-The workflow can also be run manually against an existing version tag. Rerunning a failed release completes its draft; an already published release is left unchanged. A manual run against a branch only runs validation.
+To add binaries to an existing release, open **Actions → Build and release → Run workflow**, select `main`, and enter its version tag in the **tag** field. The workflow tests and builds the source at that exact tag. Rerunning a failed release completes its draft or uploads missing files to a published release without replacing existing assets. A manual run against a branch with no tag entered only runs validation.
+
+Download the `webbench-linux-*` or `webbench-darwin-*` assets to run the application. GitHub also automatically lists **Source code (zip)** and **Source code (tar.gz)**; those are source archives, not executable downloads.
 
 To verify downloaded files, place the executables and `checksums.txt` in the same directory and run `sha256sum --check --ignore-missing checksums.txt` on Linux. On macOS, use `shasum -a 256 ./webbench-darwin-arm64` (or the `amd64` filename) and compare the result with its entry in `checksums.txt` before renaming the executable.
 
