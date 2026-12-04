@@ -54,7 +54,12 @@ Double-click the **Apps** drawer on the desktop, then double-click an app to ope
 
 - **WebGL with 2D Canvas Fallback**: Streams live Chromium frames onto a GPU-accelerated WebGL textured quad and automatically falls back to 2D Canvas (`drawImage`) if WebGL is unavailable, showing the active renderer in the status bar.
 - **Interactive Viewport**: Supports Back, Forward, Reload, address bar navigation, mouse clicks/movement, scroll wheel, keyboard typing, and automatic viewport resizing. Unsafe schemes (`file://`, `javascript:`, `data:`) are blocked.
-- **Portable Chromium Provisioner**: Automatically discovers a provisioned portable Chromium in `./browser/`, `WEBBENCH_CHROMIUM_BIN`, or system Chromium/Chrome/Brave/Edge. If none is installed, click **Download Portable Chromium** (with a live Amiga progress gauge) or run `./webbench -provision-chromium` to fetch Google's `chrome-headless-shell` (`linux/amd64`, `darwin/arm64`, `darwin/amd64`). On NixOS or `linux/arm64`, install system `chromium`.
+- **Portable Chromium Provisioner**: Automatically discovers `WEBBENCH_CHROMIUM_BIN`, system Chromium/Chrome/Brave/Edge, or a provisioned portable Chromium in `./browser/`. If none is installed, click **Download Portable Chromium** (with a live Amiga progress gauge) or run `./webbench -provision-chromium` to fetch Google's `chrome-headless-shell` (`linux/amd64`, `darwin/arm64`, `darwin/amd64`).
+- **Linux / NixOS / ARM64 Caveats**:
+  - Minimal Linux servers without desktop libraries may fail to launch `chrome-headless-shell` with missing shared libraries (e.g. `libatk-1.0.so.0`, `libnss3`, `libgbm1`). Install system Chromium (`apt-get install -y chromium` on Debian/Ubuntu, `dnf install -y chromium` on Fedora/RHEL, `pacman -S chromium` on Arch) — Webbench automatically prefers system Chromium once installed.
+  - On **NixOS**, upstream prebuilt Linux binaries require `programs.nix-ld.enable = true`; the cleanest setup is adding `chromium` to `environment.systemPackages` (auto-detected at `/run/current-system/sw/bin/chromium`).
+  - On **Linux ARM64**, Google does not publish Chrome-for-Testing zips; install system `chromium`.
+  - If Chromium fails to launch, Webbench displays the exact stderr error and OS-specific fix instructions directly inside the Chromium window.
 
 ### SSH Manager
 

@@ -15,7 +15,9 @@ TARGETS := \
 	$(DIST_DIR)/$(APP)-darwin-amd64 \
 	$(DIST_DIR)/$(APP)-darwin-arm64
 
-.PHONY: all build linux macos darwin test clean help
+.PHONY: all build linux macos darwin test clean help FORCE
+
+FORCE:
 
 all: linux macos ## Build optimized binaries for all Linux and macOS architectures
 
@@ -30,12 +32,12 @@ macos: $(DIST_DIR)/$(APP)-darwin-amd64 $(DIST_DIR)/$(APP)-darwin-arm64 ## Build 
 darwin: macos ## Alias for macos
 
 # Linux: CGO_ENABLED=0 + osusergo,netgo produces fully statically linked, stripped ELF binaries
-$(DIST_DIR)/$(APP)-linux-%:
+$(DIST_DIR)/$(APP)-linux-%: FORCE
 	@mkdir -p $(DIST_DIR)
 	$(CGO) GOOS=linux GOARCH=$* $(GO) build $(GOFLAGS) $(TAGS) -ldflags '$(LINUX_LDFLAGS)' -o $@ .
 
 # macOS: CGO_ENABLED=0 produces stripped pure-Go Mach-O binaries (links only Apple's libSystem)
-$(DIST_DIR)/$(APP)-darwin-%:
+$(DIST_DIR)/$(APP)-darwin-%: FORCE
 	@mkdir -p $(DIST_DIR)
 	$(CGO) GOOS=darwin GOARCH=$* $(GO) build $(GOFLAGS) $(TAGS) -ldflags '$(LDFLAGS)' -o $@ .
 

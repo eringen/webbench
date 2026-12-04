@@ -292,6 +292,7 @@
       const canvas = $('[data-br-canvas]', root);
       const urlInput = $('[data-br-url]', root);
       const statusEl = $('[data-br-status]', root);
+      const errEl = $('[data-br-error]', root);
       const rendererEl = $('[data-br-renderer]', root);
       const stage = $('.wb-browser-stage', root);
       if (!canvas) return;
@@ -428,8 +429,12 @@
         const f = JSON.parse(ev.data);
         if (f.frame) img.src = 'data:image/jpeg;base64,' + f.frame;
         if (urlInput && f.url && document.activeElement !== urlInput) urlInput.value = f.url;
+        if (errEl) {
+          if (f.error) { errEl.textContent = f.error; errEl.hidden = false; }
+          else { errEl.textContent = ''; errEl.hidden = true; }
+        }
         if (statusEl) {
-          statusEl.textContent = f.error ? f.error : (f.running ? (f.title ? `${f.title} — ${f.url}` : f.url) : 'Chromium disconnected');
+          statusEl.textContent = f.error ? f.error.split('\n')[0] : (f.running ? (f.title ? `${f.title} — ${f.url}` : f.url) : 'Chromium disconnected');
         }
       };
     });

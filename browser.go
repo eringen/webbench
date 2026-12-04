@@ -197,7 +197,8 @@ func newChromiumBrowserApp() *wbui.App {
 				htmlEscape(initialURL),
 			))
 			stage := wbui.Raw(
-				`<div class="wb-browser-stage">` +
+				`<div class="wb-sysalert wb-browser-err" data-br-error hidden></div>` +
+					`<div class="wb-browser-stage">` +
 					`<canvas class="wb-browser-canvas" data-br-canvas tabindex="0" aria-label="Host Chromium Browser Viewport"></canvas>` +
 					`</div>`,
 			)
@@ -219,9 +220,6 @@ func findChromiumBinary() string {
 		if st, err := os.Stat(custom); err == nil && !st.IsDir() {
 			return custom
 		}
-	}
-	if portable := findPortableChromium(projectRoot); portable != "" {
-		return portable
 	}
 	names := []string{
 		"chromium",
@@ -251,6 +249,9 @@ func findChromiumBinary() string {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			return p
 		}
+	}
+	if portable := findPortableChromium(projectRoot); portable != "" {
+		return portable
 	}
 	return ""
 }
@@ -425,6 +426,29 @@ func (s *BrowserSession) start() error {
 	return nil
 }
 
+func formatChromiumLaunchError(baseErr error, stderr string) error {
+	msg := strings.TrimSpace(stderr)
+	if len(msg) > 260 {
+		msg = msg[len(msg)-260:]
+	}
+	lower := strings.ToLower(msg)
+	hint := ""
+	switch {
+	case strings.Contains(lower, "error while loading shared libraries") || strings.Contains(lower, "cannot open shared object file") || strings.Contains(lower, "no such file or directory"):
+		hint = "\nFix: Host is missing Chromium runtime shared libraries.\n" +
+			"• Debian/Ubuntu: apt-get update && apt-get install -y chromium\n" +
+			"• NixOS: add 'chromium' to environment.systemPackages (or enable programs.nix-ld.enable = true)\n" +
+			"• Fedora/RHEL: dnf install -y chromium  |  Arch: pacman -S chromium\n" +
+			"Then click Reload in the Chromium window titlebar."
+	case strings.Contains(lower, "sandbox") || strings.Contains(lower, "suid"):
+		hint = "\nFix: Chromium sandbox failed on this host. Run Webbench as a non-root user or install system chromium."
+	}
+	if msg != "" {
+		return fmt.Errorf("Chromium exited early (%v): %s%s", baseErr, msg, hint)
+	}
+	return fmt.Errorf("Chromium exited early: %v%s", baseErr, hint)
+}
+
 func waitForCDPWebSocket(port int, timeout time.Duration, exited <-chan error, stderrBuf *bytes.Buffer) (string, error) {
 	deadline := time.Now().Add(timeout)
 	client := &http.Client{Timeout: 800 * time.Millisecond}
@@ -432,14 +456,7 @@ func waitForCDPWebSocket(port int, timeout time.Duration, exited <-chan error, s
 	for time.Now().Before(deadline) {
 		select {
 		case err := <-exited:
-			msg := strings.TrimSpace(stderrBuf.String())
-			if len(msg) > 220 {
-				msg = msg[len(msg)-220:]
-			}
-			if msg != "" {
-				return "", fmt.Errorf("Chromium exited early (%v): %s", err, msg)
-			}
-			return "", fmt.Errorf("Chromium exited early: %v", err)
+			return "", formatChromiumLaunchError(err, stderrBuf.String())
 		default:
 		}
 		resp, err := client.Get(listURL)

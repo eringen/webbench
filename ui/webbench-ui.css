@@ -605,6 +605,10 @@ input[readonly], input[type="range"] { cursor: var(--wb-arrow-cursor), default; 
 .wb-browser-status {
   flex-wrap: nowrap;
 }
+.wb-browser-err {
+  white-space: pre-wrap;
+  user-select: text;
+}
 
 /* ---------- WBCode (Statically Linked Browser IDE) ---------- */
 .wb-code-root {
