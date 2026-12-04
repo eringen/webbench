@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -327,6 +328,54 @@ func newHandler(fsFile, staticDir string) http.Handler {
 			return
 		}
 		_, _ = io.Copy(w, io.LimitReader(f, maxImageBytes))
+	})
+
+	// Download any selected regular file as an attachment for Icons -> Download
+	mux.HandleFunc("/api/file/download", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		rawPath := r.URL.Query().Get("path")
+		if rawPath == "" {
+			http.Error(w, "missing path", http.StatusBadRequest)
+			return
+		}
+		clean := filepath.Clean(rawPath)
+		if !filepath.IsAbs(clean) {
+			http.Error(w, "path must be absolute", http.StatusBadRequest)
+			return
+		}
+		st, err := os.Stat(clean)
+		if err != nil {
+			http.Error(w, "file not found", http.StatusNotFound)
+			return
+		}
+		if st.IsDir() {
+			http.Error(w, "cannot download a drawer; select a file instead", http.StatusBadRequest)
+			return
+		}
+		f, err := os.Open(clean)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusForbidden)
+			return
+		}
+		defer f.Close()
+
+		disp := mime.FormatMediaType("attachment", map[string]string{"filename": filepath.Base(clean)})
+		if disp == "" {
+			disp = "attachment"
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", disp)
+		w.Header().Set("Content-Length", strconv.FormatInt(st.Size(), 10))
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		if r.Method == http.MethodHead {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		_, _ = io.Copy(w, f)
 	})
 
 	// Real filesystem manipulations (mkdir, touch, rename, copy, delete, write)

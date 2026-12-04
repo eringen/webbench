@@ -340,4 +340,24 @@ func TestMultiViewImageViewing(t *testing.T) {
 	if recTxt.Code != http.StatusUnsupportedMediaType {
 		t.Fatalf("expected 415 for non-image file, got %d", recTxt.Code)
 	}
+
+	// /api/file/download serves any regular file as an attachment and rejects directories
+	recDL := httptest.NewRecorder()
+	handler.ServeHTTP(recDL, httptest.NewRequest(http.MethodGet, "/api/file/download?path="+url.QueryEscape(txtPath), nil))
+	if recDL.Code != http.StatusOK || recDL.Body.String() != "hello" {
+		t.Fatalf("GET /api/file/download status=%d body=%q", recDL.Code, recDL.Body.String())
+	}
+	if cd := recDL.Header().Get("Content-Disposition"); !strings.Contains(cd, "attachment") || !strings.Contains(cd, "note.txt") {
+		t.Fatalf("unexpected Content-Disposition: %q", cd)
+	}
+	recHead := httptest.NewRecorder()
+	handler.ServeHTTP(recHead, httptest.NewRequest(http.MethodHead, "/api/file/download?path="+url.QueryEscape(txtPath), nil))
+	if recHead.Code != http.StatusOK || recHead.Body.Len() != 0 {
+		t.Fatalf("HEAD /api/file/download status=%d len=%d", recHead.Code, recHead.Body.Len())
+	}
+	recDir := httptest.NewRecorder()
+	handler.ServeHTTP(recDir, httptest.NewRequest(http.MethodGet, "/api/file/download?path="+url.QueryEscape(tmp), nil))
+	if recDir.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for directory download, got %d", recDir.Code)
+	}
 }

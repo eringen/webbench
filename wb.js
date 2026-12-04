@@ -93,6 +93,28 @@
       const rp = selectedEl()?.dataset.realpath;
       if (rp) { selected = null; talkDOM.send(`status post: /api/fs/op?op=delete&path=${enc(rp)} apply: text`); }
     },
+    'fs-download:': async () => {
+      const rp = selectedEl()?.dataset.realpath;
+      if (!rp) { await window.wbDialogs.alert('Select a file icon first.'); return; }
+      const url = `/api/file/download?path=${enc(rp)}`;
+      try {
+        const res = await fetch(url, { method: 'HEAD' });
+        if (!res.ok) {
+          const msg = res.status === 400 ? 'Cannot download a drawer; select a file instead.' : `Download failed (${res.status}).`;
+          await window.wbDialogs.alert(msg);
+          return;
+        }
+      } catch (err) {
+        await window.wbDialogs.alert('Download failed: ' + (err?.message || err));
+        return;
+      }
+      const name = selected?.split('/').pop() || 'download';
+      const a = Object.assign(document.createElement('a'), { href: url, download: name, style: 'display:none' });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setStatus(`Downloading ${name}...`);
+    },
     'edit-file:': (_el, id) => {
       const pre = $(`#${id} .wb-doc-view`);
       if (!pre) return;
