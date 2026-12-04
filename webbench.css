@@ -48,6 +48,13 @@
   --wb-ico-w: #ffffff;
   --wb-ico-g: #aaaaaa;
   --wb-ico-b: #6688bb;
+  --wb-term-red: #9c1c1c;
+  --wb-term-green: #145c28;
+  --wb-term-yellow: #6b4c00;
+  --wb-term-blue: #164088;
+  --wb-term-magenta: #6e1e6e;
+  --wb-term-cyan: #0e5a68;
+  --wb-term-white: #ffffff;
   color-scheme: light;
 }
 
@@ -71,6 +78,13 @@
   --wb-ico-w: #5c4a42;
   --wb-ico-g: #352c29;
   --wb-ico-b: #d0582f;
+  --wb-term-red: #ff7868;
+  --wb-term-green: #7ad68a;
+  --wb-term-yellow: #f5c962;
+  --wb-term-blue: #7ab0ff;
+  --wb-term-magenta: #df8ee6;
+  --wb-term-cyan: #6cd4d4;
+  --wb-term-white: #fff1de;
   color-scheme: dark;
 }
 
@@ -998,6 +1012,34 @@ strong {
 
 .wb-term-dim {
   color: var(--wb-dim);
+}
+
+.wb-term-red {
+  color: var(--wb-term-red);
+}
+
+.wb-term-green {
+  color: var(--wb-term-green);
+}
+
+.wb-term-yellow {
+  color: var(--wb-term-yellow);
+}
+
+.wb-term-blue {
+  color: var(--wb-term-blue);
+}
+
+.wb-term-magenta {
+  color: var(--wb-term-magenta);
+}
+
+.wb-term-cyan {
+  color: var(--wb-term-cyan);
+}
+
+.wb-term-white {
+  color: var(--wb-term-white);
 }
 
 /* Centered Intuition Login Window */

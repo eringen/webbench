@@ -24,11 +24,22 @@ const (
 	maxScrollback   = 250
 )
 
+const (
+	termFGDefault uint8 = iota
+	termFGRed
+	termFGGreen
+	termFGYellow
+	termFGBlue
+	termFGMagenta
+	termFGCyan
+	termFGWhite
+	termFGDim
+)
+
 type termCell struct {
-	ch     rune
-	inv    bool
-	accent bool
-	dim    bool
+	ch  rune
+	inv bool
+	fg  uint8
 }
 
 type TermScreen struct {
@@ -38,9 +49,20 @@ type TermScreen struct {
 	scrollback     [][]termCell
 	r, c           int
 	savedR, savedC int
+	scrollTop      int
+	scrollBot      int
+	pendingWrap    bool
+	cursorHidden   bool
+	lastRune       rune
+	altScreen      bool
+	mainGrid       [][]termCell
+	mainR, mainC   int
+	mainSavedR     int
+	mainSavedC     int
+	mainScrollTop  int
+	mainScrollBot  int
 	curInv         bool
-	curAccent      bool
-	curDim         bool
+	curFG          uint8
 	utfBuf         []byte
 	escState       int // 0=normal, 1=ESC, 2=CSI, 3=OSC, 4=charset, 5=OSC-ESC, 6=DCS/APC, 7=DCS-ESC
 	escBuf         strings.Builder
@@ -71,6 +93,87 @@ func (t *TermScreen) resetGrid() {
 		t.grid[i] = blankRow(t.cols)
 	}
 	t.r, t.c = 0, 0
+	t.scrollTop = 0
+	t.scrollBot = t.rows - 1
+	t.pendingWrap = false
+}
+
+func (t *TermScreen) clearGrid() {
+	for i := 0; i < t.rows; i++ {
+		t.grid[i] = blankRow(t.cols)
+	}
+	t.pendingWrap = false
+}
+
+func resizeGrid(old [][]termCell, rows, cols int) [][]termCell {
+	ng := make([][]termCell, rows)
+	for y := 0; y < rows; y++ {
+		ng[y] = blankRow(cols)
+		if y < len(old) {
+			copy(ng[y], old[y][:min(len(old[y]), cols)])
+		}
+	}
+	return ng
+}
+
+func (t *TermScreen) Resize(rows, cols int) {
+	if rows < 4 || cols < 20 || (rows == t.rows && cols == t.cols) {
+		return
+	}
+	t.grid = resizeGrid(t.grid, rows, cols)
+	if t.mainGrid != nil {
+		t.mainGrid = resizeGrid(t.mainGrid, rows, cols)
+		t.mainR = clamp(t.mainR, 0, rows-1)
+		t.mainC = clamp(t.mainC, 0, cols-1)
+		t.mainScrollTop = 0
+		t.mainScrollBot = rows - 1
+	}
+	t.rows = rows
+	t.cols = cols
+	t.r = clamp(t.r, 0, rows-1)
+	t.c = clamp(t.c, 0, cols-1)
+	t.savedR = clamp(t.savedR, 0, rows-1)
+	t.savedC = clamp(t.savedC, 0, cols-1)
+	t.scrollTop = 0
+	t.scrollBot = rows - 1
+	t.pendingWrap = false
+}
+
+func (t *TermScreen) enterAltScreen(saveCursor bool) {
+	if t.altScreen {
+		return
+	}
+	t.mainGrid = t.grid
+	t.mainR, t.mainC = t.r, t.c
+	t.mainSavedR, t.mainSavedC = t.savedR, t.savedC
+	t.mainScrollTop, t.mainScrollBot = t.scrollTop, t.scrollBot
+	if saveCursor {
+		t.savedR, t.savedC = t.r, t.c
+	}
+	t.altScreen = true
+	t.resetGrid()
+}
+
+func (t *TermScreen) exitAltScreen(restoreCursor bool) {
+	if !t.altScreen {
+		return
+	}
+	t.altScreen = false
+	if t.mainGrid != nil {
+		t.grid = resizeGrid(t.mainGrid, t.rows, t.cols)
+		t.mainGrid = nil
+	} else {
+		t.resetGrid()
+	}
+	if restoreCursor {
+		t.r = clamp(t.mainR, 0, t.rows-1)
+		t.c = clamp(t.mainC, 0, t.cols-1)
+		t.savedR = clamp(t.mainSavedR, 0, t.rows-1)
+		t.savedC = clamp(t.mainSavedC, 0, t.cols-1)
+	}
+	t.scrollTop = clamp(t.mainScrollTop, 0, t.rows-1)
+	t.scrollBot = clamp(t.mainScrollBot, t.scrollTop, t.rows-1)
+	t.pendingWrap = false
 }
 
 func (t *TermScreen) DrainReplies() []byte {
@@ -125,16 +228,25 @@ func (t *TermScreen) step(ch rune) {
 			t.escState = 0
 		case '8':
 			t.r, t.c = clamp(t.savedR, 0, t.rows-1), clamp(t.savedC, 0, t.cols-1)
+			t.pendingWrap = false
 			t.escState = 0
 		case 'c':
+			t.altScreen = false
+			t.mainGrid = nil
 			t.scrollback = nil
+			t.cursorHidden = false
 			t.resetGrid()
-			t.curInv, t.curAccent, t.curDim = false, false, false
+			t.curInv, t.curFG = false, termFGDefault
 			t.escState = 0
-		case 'M':
-			if t.r > 0 {
-				t.r--
-			}
+		case 'D': // Index (IND)
+			t.lineFeed()
+			t.escState = 0
+		case 'E': // Next Line (NEL)
+			t.c = 0
+			t.lineFeed()
+			t.escState = 0
+		case 'M': // Reverse Index (RI)
+			t.reverseIndex()
 			t.escState = 0
 		default:
 			t.escState = 0
@@ -196,15 +308,19 @@ func (t *TermScreen) step(ch rune) {
 		t.escState = 1
 	case '\r':
 		t.c = 0
+		t.pendingWrap = false
 	case '\n', '\v':
 		t.lineFeed()
 	case '\f':
-		t.resetGrid()
+		t.clearGrid()
+		t.r, t.c = 0, 0
 	case '\b':
+		t.pendingWrap = false
 		if t.c > 0 {
 			t.c--
 		}
 	case '\t':
+		t.pendingWrap = false
 		next := ((t.c / 8) + 1) * 8
 		if next >= t.cols {
 			next = t.cols - 1
@@ -216,28 +332,101 @@ func (t *TermScreen) step(ch rune) {
 		if ch < 0x20 || ch == 0x7f {
 			return
 		}
-		if t.c >= t.cols {
-			t.c = 0
-			t.lineFeed()
-		}
-		t.grid[t.r][t.c] = termCell{ch: ch, inv: t.curInv, accent: t.curAccent, dim: t.curDim}
+		t.putRune(ch)
+	}
+}
+
+func (t *TermScreen) putRune(ch rune) {
+	if t.pendingWrap {
+		t.c = 0
+		t.lineFeed()
+	}
+	if t.c >= t.cols {
+		t.c = t.cols - 1
+	}
+	t.grid[t.r][t.c] = termCell{ch: ch, inv: t.curInv, fg: t.curFG}
+	t.lastRune = ch
+	if t.c == t.cols-1 {
+		t.pendingWrap = true
+	} else {
 		t.c++
 	}
 }
 
-func (t *TermScreen) lineFeed() {
-	if t.r+1 < t.rows {
-		t.r++
+func (t *TermScreen) scrollUpRegion(top, bot, n int) {
+	if top < 0 {
+		top = 0
+	}
+	if bot >= t.rows {
+		bot = t.rows - 1
+	}
+	if top > bot || n <= 0 {
 		return
 	}
-	top := make([]termCell, t.cols)
-	copy(top, t.grid[0])
-	t.scrollback = append(t.scrollback, top)
-	if len(t.scrollback) > maxScrollback {
-		t.scrollback = t.scrollback[len(t.scrollback)-maxScrollback:]
+	height := bot - top + 1
+	if n > height {
+		n = height
 	}
-	copy(t.grid[0:], t.grid[1:])
-	t.grid[t.rows-1] = blankRow(t.cols)
+	if !t.altScreen && top == 0 && bot == t.rows-1 {
+		for i := 0; i < n; i++ {
+			rowCopy := make([]termCell, t.cols)
+			copy(rowCopy, t.grid[i])
+			t.scrollback = append(t.scrollback, rowCopy)
+		}
+		if len(t.scrollback) > maxScrollback {
+			t.scrollback = t.scrollback[len(t.scrollback)-maxScrollback:]
+		}
+	}
+	for y := top; y <= bot-n; y++ {
+		t.grid[y] = t.grid[y+n]
+	}
+	for y := bot - n + 1; y <= bot; y++ {
+		t.grid[y] = blankRow(t.cols)
+	}
+}
+
+func (t *TermScreen) scrollDownRegion(top, bot, n int) {
+	if top < 0 {
+		top = 0
+	}
+	if bot >= t.rows {
+		bot = t.rows - 1
+	}
+	if top > bot || n <= 0 {
+		return
+	}
+	height := bot - top + 1
+	if n > height {
+		n = height
+	}
+	for y := bot; y >= top+n; y-- {
+		t.grid[y] = t.grid[y-n]
+	}
+	for y := top; y < top+n; y++ {
+		t.grid[y] = blankRow(t.cols)
+	}
+}
+
+func (t *TermScreen) lineFeed() {
+	t.pendingWrap = false
+	if t.r == t.scrollBot {
+		t.scrollUpRegion(t.scrollTop, t.scrollBot, 1)
+		return
+	}
+	if t.r+1 < t.rows {
+		t.r++
+	}
+}
+
+func (t *TermScreen) reverseIndex() {
+	t.pendingWrap = false
+	if t.r == t.scrollTop {
+		t.scrollDownRegion(t.scrollTop, t.scrollBot, 1)
+		return
+	}
+	if t.r > 0 {
+		t.r--
+	}
 }
 
 func parseCSIParams(raw string) (priv byte, nums []int) {
@@ -268,8 +457,30 @@ func (t *TermScreen) execCSI(raw string, final rune) {
 	priv, nums := parseCSIParams(raw)
 	if priv != 0 {
 		if final == 'c' {
-			// Primary / Secondary Device Attributes response for Fish 4.x
+			// Primary / Secondary Device Attributes response for Fish / Vim / Neovim
 			t.replies.WriteString("\x1b[?1;2c")
+			return
+		}
+		if priv == '?' && (final == 'h' || final == 'l') {
+			set := final == 'h'
+			for _, mode := range nums {
+				switch mode {
+				case 25:
+					t.cursorHidden = !set
+				case 47, 1047:
+					if set {
+						t.enterAltScreen(false)
+					} else {
+						t.exitAltScreen(false)
+					}
+				case 1049:
+					if set {
+						t.enterAltScreen(true)
+					} else {
+						t.exitAltScreen(true)
+					}
+				}
+			}
 		}
 		return
 	}
@@ -277,7 +488,7 @@ func (t *TermScreen) execCSI(raw string, final rune) {
 	case 'c':
 		t.replies.WriteString("\x1b[?1;2c")
 	case 'n':
-		// Cursor Position Report (CPR) requested by Fish on startup (\x1b[6n)
+		// Cursor Position Report (CPR) requested by Fish/Vim on startup (\x1b[6n)
 		if len(nums) > 0 && nums[0] == 6 {
 			fmt.Fprintf(&t.replies, "\x1b[%d;%dR", t.r+1, min(t.c, t.cols-1)+1)
 		} else if len(nums) > 0 && nums[0] == 5 {
@@ -287,28 +498,76 @@ func (t *TermScreen) execCSI(raw string, final rune) {
 		t.savedR, t.savedC = t.r, t.c
 	case 'u':
 		t.r, t.c = clamp(t.savedR, 0, t.rows-1), clamp(t.savedC, 0, t.cols-1)
+		t.pendingWrap = false
 	case 'A':
-		t.r = max(0, t.r-paramOr(nums, 0, 1))
+		t.pendingWrap = false
+		t.r = max(t.scrollTop, t.r-paramOr(nums, 0, 1))
 	case 'B':
-		t.r = min(t.rows-1, t.r+paramOr(nums, 0, 1))
+		t.pendingWrap = false
+		t.r = min(t.scrollBot, t.r+paramOr(nums, 0, 1))
 	case 'C':
+		t.pendingWrap = false
 		t.c = min(t.cols-1, t.c+paramOr(nums, 0, 1))
 	case 'D':
+		t.pendingWrap = false
 		t.c = max(0, t.c-paramOr(nums, 0, 1))
 	case 'E':
+		t.pendingWrap = false
 		t.r = min(t.rows-1, t.r+paramOr(nums, 0, 1))
 		t.c = 0
 	case 'F':
+		t.pendingWrap = false
 		t.r = max(0, t.r-paramOr(nums, 0, 1))
 		t.c = 0
 	case 'G', '`':
+		t.pendingWrap = false
 		t.c = clamp(paramOr(nums, 0, 1)-1, 0, t.cols-1)
 	case 'd':
+		t.pendingWrap = false
 		t.r = clamp(paramOr(nums, 0, 1)-1, 0, t.rows-1)
 	case 'H', 'f':
+		t.pendingWrap = false
 		t.r = clamp(paramOr(nums, 0, 1)-1, 0, t.rows-1)
 		t.c = clamp(paramOr(nums, 1, 1)-1, 0, t.cols-1)
+	case 'r': // DECSTBM — Set Top and Bottom Scroll Margins (used heavily by vim/nvim)
+		top := paramOr(nums, 0, 1) - 1
+		bot := paramOr(nums, 1, t.rows) - 1
+		top = clamp(top, 0, t.rows-1)
+		bot = clamp(bot, 0, t.rows-1)
+		if top < bot {
+			t.scrollTop = top
+			t.scrollBot = bot
+		} else {
+			t.scrollTop = 0
+			t.scrollBot = t.rows - 1
+		}
+		t.r, t.c = 0, 0
+		t.pendingWrap = false
+	case 'L': // Insert Lines (IL)
+		if t.r >= t.scrollTop && t.r <= t.scrollBot {
+			t.scrollDownRegion(t.r, t.scrollBot, paramOr(nums, 0, 1))
+			t.c = 0
+			t.pendingWrap = false
+		}
+	case 'M': // Delete Lines (DL)
+		if t.r >= t.scrollTop && t.r <= t.scrollBot {
+			t.scrollUpRegion(t.r, t.scrollBot, paramOr(nums, 0, 1))
+			t.c = 0
+			t.pendingWrap = false
+		}
+	case 'S': // Scroll Up (SU)
+		t.scrollUpRegion(t.scrollTop, t.scrollBot, paramOr(nums, 0, 1))
+	case 'T': // Scroll Down (SD)
+		t.scrollDownRegion(t.scrollTop, t.scrollBot, paramOr(nums, 0, 1))
+	case 'b': // Repeat preceding graphic character (REP — used by nvim)
+		if t.lastRune != 0 {
+			n := min(paramOr(nums, 0, 1), t.cols*t.rows)
+			for i := 0; i < n; i++ {
+				t.putRune(t.lastRune)
+			}
+		}
 	case 'J':
+		t.pendingWrap = false
 		mode := 0
 		if len(nums) > 0 {
 			mode = nums[0]
@@ -332,7 +591,7 @@ func (t *TermScreen) execCSI(raw string, final rune) {
 			if mode == 3 {
 				t.scrollback = nil
 			}
-			t.resetGrid()
+			t.clearGrid()
 		}
 	case 'K':
 		mode := 0
@@ -383,56 +642,124 @@ func (t *TermScreen) execCSI(raw string, final rune) {
 	}
 }
 
+func classifyRGBFG(r, g, b int) uint8 {
+	if r == g && g == b {
+		if r >= 60 && r <= 170 {
+			return termFGDim
+		}
+		if r > 200 {
+			return termFGWhite
+		}
+		return termFGDefault
+	}
+	switch {
+	case b >= r+30 && b >= g+20:
+		return termFGBlue
+	case g >= r+30 && g >= b+20:
+		return termFGGreen
+	case r >= g+30 && r >= b+30:
+		return termFGRed
+	case g >= r+20 && b >= r+20:
+		return termFGCyan
+	case r >= g+20 && b >= g+20:
+		return termFGMagenta
+	case r >= b+30 && g >= b+30:
+		return termFGYellow
+	default:
+		return termFGBlue
+	}
+}
+
+func classify256FG(pal int) uint8 {
+	switch pal {
+	case 0:
+		return termFGDefault
+	case 1, 9:
+		return termFGRed
+	case 2, 10:
+		return termFGGreen
+	case 3, 11:
+		return termFGYellow
+	case 4, 12:
+		return termFGBlue
+	case 5, 13:
+		return termFGMagenta
+	case 6, 14:
+		return termFGCyan
+	case 7, 15:
+		return termFGWhite
+	case 8:
+		return termFGDim
+	}
+	if pal >= 232 {
+		if pal <= 248 {
+			return termFGDim
+		}
+		return termFGWhite
+	}
+	if pal >= 16 && pal <= 231 {
+		idx := pal - 16
+		r := (idx / 36) * 51
+		g := ((idx / 6) % 6) * 51
+		b := (idx % 6) * 51
+		return classifyRGBFG(r, g, b)
+	}
+	return termFGDefault
+}
+
 func (t *TermScreen) applySGR(nums []int) {
 	if len(nums) == 0 {
-		t.curInv, t.curAccent, t.curDim = false, false, false
+		t.curInv, t.curFG = false, termFGDefault
 		return
 	}
 	for i := 0; i < len(nums); i++ {
 		code := nums[i]
 		switch {
 		case code == 0:
-			t.curInv, t.curAccent, t.curDim = false, false, false
+			t.curInv, t.curFG = false, termFGDefault
 		case code == 1:
-			t.curAccent = true
-			t.curDim = false
+			if t.curFG == termFGDim {
+				t.curFG = termFGDefault
+			}
 		case code == 2 || code == 90:
 			// Dim / bright-black used by Fish for ghost autosuggestions
-			t.curDim = true
-			t.curAccent = false
+			t.curFG = termFGDim
 		case code == 22:
-			t.curAccent, t.curDim = false, false
+			if t.curFG == termFGDim {
+				t.curFG = termFGDefault
+			}
 		case code == 7:
 			t.curInv = true
 		case code == 27:
 			t.curInv = false
-		case code == 39:
-			t.curAccent, t.curDim = false, false
-		case (code >= 31 && code <= 36) || (code >= 91 && code <= 96):
-			t.curAccent = true
-			t.curDim = false
+		case code == 39 || code == 30:
+			t.curFG = termFGDefault
+		case code == 31 || code == 91:
+			t.curFG = termFGRed
+		case code == 32 || code == 92:
+			t.curFG = termFGGreen
+		case code == 33 || code == 93:
+			t.curFG = termFGYellow
+		case code == 34 || code == 94:
+			t.curFG = termFGBlue
+		case code == 35 || code == 95:
+			t.curFG = termFGMagenta
+		case code == 36 || code == 96:
+			t.curFG = termFGCyan
+		case code == 37 || code == 97:
+			t.curFG = termFGWhite
 		case code == 38 || code == 48:
 			// Extended 256-color (38;5;n) or TrueColor (38;2;r;g;b)
 			if i+1 < len(nums) {
 				switch nums[i+1] {
 				case 5:
 					if i+2 < len(nums) && code == 38 {
-						pal := nums[i+2]
-						if pal == 8 || (pal >= 236 && pal <= 248) {
-							t.curDim, t.curAccent = true, false
-						} else if pal != 0 && pal != 7 && pal != 15 {
-							t.curAccent, t.curDim = true, false
-						}
+						t.curFG = classify256FG(nums[i+2])
 					}
 					i += 2
 				case 2:
 					if i+4 < len(nums) && code == 38 {
-						r, g, b := nums[i+2], nums[i+3], nums[i+4]
-						if r == g && g == b && r >= 60 && r <= 170 {
-							t.curDim, t.curAccent = true, false
-						} else {
-							t.curAccent, t.curDim = true, false
-						}
+						t.curFG = classifyRGBFG(nums[i+2], nums[i+3], nums[i+4])
 					}
 					i += 4
 				}
@@ -473,6 +800,24 @@ func (t *TermScreen) execOSC(raw string) {
 }
 
 func (t *TermScreen) RenderHTML(alive bool) string {
+	var b strings.Builder
+	curCol := min(t.c, t.cols-1)
+	showCursor := alive && !t.cursorHidden
+
+	if t.altScreen {
+		for y := 0; y < t.rows; y++ {
+			cursorAt := -1
+			if showCursor && y == t.r {
+				cursorAt = curCol
+			}
+			writeTermRow(&b, t.grid[y], cursorAt)
+			if y < t.rows-1 {
+				b.WriteByte('\n')
+			}
+		}
+		return b.String()
+	}
+
 	lastActive := t.r
 	for y := t.rows - 1; y > t.r; y-- {
 		if !isRowBlank(t.grid[y]) {
@@ -481,15 +826,13 @@ func (t *TermScreen) RenderHTML(alive bool) string {
 		}
 	}
 
-	var b strings.Builder
 	for _, row := range t.scrollback {
 		writeTermRow(&b, row, -1)
 		b.WriteByte('\n')
 	}
-	curCol := min(t.c, t.cols-1)
 	for y := 0; y <= lastActive; y++ {
 		cursorAt := -1
-		if alive && y == t.r {
+		if showCursor && y == t.r {
 			cursorAt = curCol
 		}
 		writeTermRow(&b, t.grid[y], cursorAt)
@@ -540,10 +883,25 @@ func writeTermRow(b *strings.Builder, row []termCell, cursorCol int) {
 			cls = "wb-term-cursor"
 		} else if cell.inv {
 			cls = "wb-term-inv"
-		} else if cell.dim {
-			cls = "wb-term-dim"
-		} else if cell.accent {
-			cls = "wb-sh-cmd"
+		} else {
+			switch cell.fg {
+			case termFGDim:
+				cls = "wb-term-dim"
+			case termFGRed:
+				cls = "wb-term-red"
+			case termFGGreen:
+				cls = "wb-term-green"
+			case termFGYellow:
+				cls = "wb-term-yellow"
+			case termFGBlue:
+				cls = "wb-term-blue"
+			case termFGMagenta:
+				cls = "wb-term-magenta"
+			case termFGCyan:
+				cls = "wb-term-cyan"
+			case termFGWhite:
+				cls = "wb-term-white"
+			}
 		}
 		if cls != inSpan {
 			closeSpan()
@@ -605,6 +963,7 @@ type shellFrame struct {
 	Subbar string `json:"subbar"`
 	Cwd    string `json:"cwd"`
 	Alive  bool   `json:"alive"`
+	Alt    bool   `json:"alt"`
 }
 
 var (
@@ -732,6 +1091,9 @@ func buildIsolatedFishEnv(fe *FishEnv, userName, homeDir string) []string {
 		"USER=" + userName,
 		"LOGNAME=" + userName,
 		"TERM=xterm-256color",
+		"CLICOLOR=1",
+		"LSCOLORS=ExGxFxdaCxDaDahbadacec",
+		"LS_COLORS=di=1;34:ln=36:so=35:pi=33:ex=1;32:bd=33;01:cd=33;01:*.tar=31:*.tgz=31:*.zip=31:*.gz=31",
 		"LANG=" + lang,
 		"SHELL=" + fe.BinaryPath,
 		"PATH=" + strings.Join(pathParts, string(os.PathListSeparator)),
@@ -962,6 +1324,7 @@ func (s *ShellSession) snapshot() shellFrame {
 		Subbar: subbar,
 		Cwd:    s.cwd,
 		Alive:  s.alive,
+		Alt:    s.screen.altScreen,
 	}
 }
 
@@ -1134,9 +1497,11 @@ func mountShellEndpoints(mux *http.ServeMux, fsFile string) {
 		case "resize":
 			rows, _ := strconv.Atoi(r.URL.Query().Get("rows"))
 			cols, _ := strconv.Atoi(r.URL.Query().Get("cols"))
-			if rows >= 10 && cols >= 40 {
+			if rows >= 4 && rows <= 200 && cols >= 20 && cols <= 300 {
 				sess.mu.Lock()
+				sess.screen.Resize(rows, cols)
 				setPTYSize(sess.master, uint16(rows), uint16(cols))
+				sess.notifyLocked()
 				sess.mu.Unlock()
 			}
 		}

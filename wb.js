@@ -134,6 +134,8 @@
     for (const [id, s] of terms) {
       if (!document.getElementById(`term-${id}`)) {
         s.es.close();
+        s.ro?.disconnect();
+        clearTimeout(s.resizeTimer);
         terms.delete(id);
         fetch(`/api/shell/action?id=${enc(id)}&op=close`, { method: 'POST' });
       }
@@ -142,11 +144,32 @@
       const id = el.dataset.term;
       if (terms.has(id)) return;
       const es = new EventSource(`/api/shell/stream?id=${enc(id)}&dir=${enc(el.dataset.dir || '')}`);
-      terms.set(id, { es, buf: '', sending: false });
+      const state = { es, buf: '', sending: false, rows: 0, cols: 0, resizeTimer: null, ro: null };
+      terms.set(id, state);
+      const syncSize = () => {
+        const cs = getComputedStyle(el);
+        const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+        const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+        const lh = parseFloat(cs.lineHeight) || 16;
+        const cw = (parseFloat(cs.fontSize) || 16) / 2;
+        const cols = Math.max(20, Math.min(300, Math.floor((el.clientWidth - padX) / cw)));
+        const rows = Math.max(4, Math.min(200, Math.floor((el.clientHeight - padY) / lh)));
+        if (rows === state.rows && cols === state.cols) return;
+        state.rows = rows; state.cols = cols;
+        clearTimeout(state.resizeTimer);
+        state.resizeTimer = setTimeout(() => {
+          fetch(`/api/shell/action?id=${enc(id)}&op=resize&rows=${rows}&cols=${cols}`, { method: 'POST' });
+        }, 60);
+      };
+      if (typeof ResizeObserver !== 'undefined') {
+        state.ro = new ResizeObserver(syncSize);
+        state.ro.observe(el);
+      }
+      requestAnimationFrame(syncSize);
       es.onmessage = (ev) => {
         const f = JSON.parse(ev.data), win = el.closest('.wb-window');
         el.innerHTML = f.html;
-        el.scrollTop = el.scrollHeight;
+        el.scrollTop = f.alt ? 0 : el.scrollHeight;
         if (win) {
           const t = $('.wb-win-title', win), sb = $('.wb-subbar-info', win);
           if (t && f.title) t.textContent = f.title;
