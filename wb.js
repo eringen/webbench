@@ -7,6 +7,7 @@
 
   let selected = null;
   const terms = new Map();
+  const browsers = new Map();
   const enc = encodeURIComponent;
   const dec = (s) => decodeURIComponent((s || '').replace(/\+/g, ' '));
   const $ = (q, r = document) => r.querySelector(q);
@@ -215,8 +216,220 @@
     sendTerm(term.dataset.term, e.clipboardData?.getData('text') || '');
   });
 
-  document.addEventListener('talkdom:done', () => { syncSelectionClasses(); syncTerminals(); });
-  new MutationObserver(syncTerminals).observe(document.body, { childList: true, subtree: true });
+  /* ---------- Host-Network Chromium Browser (WebGL with 2D Canvas Fallback) ---------- */
+  const createBrowserRenderer = (canvas) => {
+    try {
+      const gl = canvas.getContext('webgl2', { antialias: false }) || canvas.getContext('webgl', { antialias: false }) || canvas.getContext('experimental-webgl');
+      if (gl) {
+        const compile = (type, src) => {
+          const sh = gl.createShader(type);
+          gl.shaderSource(sh, src);
+          gl.compileShader(sh);
+          if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) return null;
+          return sh;
+        };
+        const vs = compile(gl.VERTEX_SHADER, 'attribute vec2 a_pos; varying vec2 v_uv; void main(){ v_uv = a_pos * 0.5 + 0.5; gl_Position = vec4(a_pos, 0.0, 1.0); }');
+        const fs = compile(gl.FRAGMENT_SHADER, 'precision mediump float; uniform sampler2D u_tex; varying vec2 v_uv; void main(){ gl_FragColor = texture2D(u_tex, v_uv); }');
+        if (vs && fs) {
+          const prog = gl.createProgram();
+          gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+          if (gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+            gl.useProgram(prog);
+            const buf = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+            const loc = gl.getAttribLocation(prog, 'a_pos');
+            gl.enableVertexAttribArray(loc);
+            gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+            const tex = gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            return {
+              mode: 'WebGL',
+              draw: (img) => {
+                const w = img.naturalWidth || img.width || canvas.width;
+                const h = img.naturalHeight || img.height || canvas.height;
+                if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+                gl.viewport(0, 0, canvas.width, canvas.height);
+                gl.bindTexture(gl.TEXTURE_2D, tex);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+                gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+              }
+            };
+          }
+        }
+      }
+    } catch (_) { /* fall back to 2D canvas */ }
+    const ctx = canvas.getContext('2d');
+    return {
+      mode: '2D Canvas',
+      draw: (img) => {
+        const w = img.naturalWidth || img.width || canvas.width;
+        const h = img.naturalHeight || img.height || canvas.height;
+        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+        ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+      }
+    };
+  };
+
+  const syncBrowsers = () => {
+    for (const [id, b] of browsers) {
+      if (!document.getElementById(`browser-${id}`)) {
+        b.es.close();
+        b.ro?.disconnect();
+        clearTimeout(b.resizeTimer);
+        browsers.delete(id);
+        fetch(`/api/browser/action?id=${enc(id)}&op=close`, { method: 'POST' });
+      }
+    }
+    $$('[data-browser]').forEach((root) => {
+      const id = root.dataset.browser;
+      if (browsers.has(id)) return;
+      const canvas = $('[data-br-canvas]', root);
+      const urlInput = $('[data-br-url]', root);
+      const statusEl = $('[data-br-status]', root);
+      const rendererEl = $('[data-br-renderer]', root);
+      const stage = $('.wb-browser-stage', root);
+      if (!canvas) return;
+
+      const renderer = createBrowserRenderer(canvas);
+      if (rendererEl) rendererEl.textContent = 'Renderer: ' + renderer.mode;
+
+      const initURL = root.dataset.initUrl || 'https://example.com';
+      const es = new EventSource(`/api/browser/stream?id=${enc(id)}&url=${enc(initURL)}`);
+      const state = { es, ro: null, resizeTimer: null, w: 0, h: 0, lastMove: 0 };
+      browsers.set(id, state);
+
+      const postAction = (op, extra = '') => fetch(`/api/browser/action?id=${enc(id)}&op=${enc(op)}${extra}`, { method: 'POST' });
+      const postInput = (payload) => fetch(`/api/browser/input?id=${enc(id)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const coords = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const sx = (canvas.width || rect.width || 1) / (rect.width || 1);
+        const sy = (canvas.height || rect.height || 1) / (rect.height || 1);
+        return { x: Math.round((e.clientX - rect.left) * sx), y: Math.round((e.clientY - rect.top) * sy) };
+      };
+      const mods = (e) => (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0);
+
+      root.addEventListener('click', async (e) => {
+        const prov = e.target.closest('[data-br-provision]');
+        if (prov) {
+          prov.disabled = true;
+          const bar = $('[data-br-progress]', root);
+          const fill = $('[data-br-progress-fill]', root);
+          const label = $('[data-br-progress-text]', root);
+          if (bar) bar.hidden = false;
+          if (fill) fill.style.width = '2%';
+          if (label) label.textContent = 'Starting download...';
+          if (statusEl) statusEl.textContent = 'Downloading portable Chromium into ./browser/...';
+          const poll = setInterval(async () => {
+            try {
+              const sr = await fetch('/api/browser/provision/status');
+              if (!sr.ok) return;
+              const st = await sr.json();
+              if (fill) fill.style.width = `${Math.max(0, Math.min(100, st.percent || 0))}%`;
+              if (label && st.message) label.textContent = st.message;
+              if (statusEl && st.message) statusEl.textContent = st.message;
+            } catch (_) { /* ignore transient poll errors */ }
+          }, 300);
+          try {
+            const res = await fetch('/api/browser/provision', { method: 'POST' });
+            const txt = await res.text();
+            if (!res.ok) throw new Error(txt);
+            if (fill) fill.style.width = '100%';
+            if (label) label.textContent = '100% — Ready!';
+            if (statusEl) statusEl.textContent = txt + ' — click Reload in window bar to launch.';
+            prov.closest('.wb-vbox')?.querySelector('.wb-sysalert')?.remove();
+            prov.remove();
+          } catch (err) {
+            if (label) label.textContent = 'Failed: ' + err.message;
+            if (statusEl) statusEl.textContent = 'Provision failed: ' + err.message;
+            prov.disabled = false;
+          } finally {
+            clearInterval(poll);
+          }
+          return;
+        }
+        const btn = e.target.closest('[data-br-act]');
+        if (!btn) return;
+        const act = btn.dataset.brAct;
+        if (act === 'go') postAction('nav', `&url=${enc(urlInput?.value || '')}`);
+        else postAction(act);
+      });
+      urlInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); postAction('nav', `&url=${enc(urlInput.value)}`); canvas.focus(); }
+      });
+
+      const btnName = (b) => (b === 2 ? 'right' : b === 1 ? 'middle' : 'left');
+      canvas.addEventListener('mousedown', (e) => {
+        canvas.focus();
+        const p = coords(e);
+        postInput({ kind: 'mousePressed', x: p.x, y: p.y, button: btnName(e.button), clickCount: e.detail || 1, modifiers: mods(e) });
+      });
+      canvas.addEventListener('mouseup', (e) => {
+        const p = coords(e);
+        postInput({ kind: 'mouseReleased', x: p.x, y: p.y, button: btnName(e.button), clickCount: e.detail || 1, modifiers: mods(e) });
+      });
+      canvas.addEventListener('mousemove', (e) => {
+        const now = Date.now();
+        if (now - state.lastMove < 45) return;
+        state.lastMove = now;
+        const p = coords(e);
+        postInput({ kind: 'mouseMoved', x: p.x, y: p.y, modifiers: mods(e) });
+      });
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const p = coords(e);
+        postInput({ kind: 'mouseWheel', x: p.x, y: p.y, deltaX: e.deltaX, deltaY: e.deltaY, modifiers: mods(e) });
+      }, { passive: false });
+      canvas.addEventListener('keydown', (e) => {
+        if (e.metaKey) return;
+        e.preventDefault();
+        const text = e.key.length === 1 && !e.ctrlKey && !e.altKey ? e.key : '';
+        postInput({ kind: 'keyDown', key: e.key, code: e.code, text, keyCode: e.keyCode || 0, modifiers: mods(e) });
+      });
+      canvas.addEventListener('keyup', (e) => {
+        if (e.metaKey) return;
+        postInput({ kind: 'keyUp', key: e.key, code: e.code, keyCode: e.keyCode || 0, modifiers: mods(e) });
+      });
+
+      const syncSize = () => {
+        if (!stage) return;
+        const w = Math.max(320, Math.min(1920, Math.floor(stage.clientWidth - 4)));
+        const h = Math.max(200, Math.min(1200, Math.floor(stage.clientHeight - 4)));
+        if (w === state.w && h === state.h) return;
+        state.w = w; state.h = h;
+        clearTimeout(state.resizeTimer);
+        state.resizeTimer = setTimeout(() => postAction('resize', `&w=${w}&h=${h}`), 120);
+      };
+      if (typeof ResizeObserver !== 'undefined' && stage) {
+        state.ro = new ResizeObserver(syncSize);
+        state.ro.observe(stage);
+      }
+      requestAnimationFrame(syncSize);
+
+      const img = new Image();
+      img.onload = () => renderer.draw(img);
+      es.onmessage = (ev) => {
+        const f = JSON.parse(ev.data);
+        if (f.frame) img.src = 'data:image/jpeg;base64,' + f.frame;
+        if (urlInput && f.url && document.activeElement !== urlInput) urlInput.value = f.url;
+        if (statusEl) {
+          statusEl.textContent = f.error ? f.error : (f.running ? (f.title ? `${f.title} — ${f.url}` : f.url) : 'Chromium disconnected');
+        }
+      };
+    });
+  };
+
+  document.addEventListener('talkdom:done', () => { syncSelectionClasses(); syncTerminals(); syncBrowsers(); });
+  new MutationObserver(() => { syncTerminals(); syncBrowsers(); }).observe(document.body, { childList: true, subtree: true });
 
   talkDOM.send('desktop get: /api/desktop apply: inner');
 })();

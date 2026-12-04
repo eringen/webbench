@@ -118,6 +118,7 @@ func reapExpiredSessions(now time.Time) {
 
 	for _, tok := range expiredTokens {
 		closeShellSessionsForOwner(tok)
+		closeBrowserSessionsForOwner(tok)
 	}
 }
 
@@ -434,6 +435,7 @@ func lookupSession(token string, touchIdle bool) *AuthSession {
 
 	if expiredTok != "" {
 		closeShellSessionsForOwner(expiredTok)
+		closeBrowserSessionsForOwner(expiredTok)
 	}
 	if found != nil && found.UID != strconv.Itoa(os.Geteuid()) {
 		destroySession(found.Token)
@@ -470,6 +472,7 @@ func destroySession(token string) {
 		s.cancel()
 	}
 	closeShellSessionsForOwner(token)
+	closeBrowserSessionsForOwner(token)
 }
 
 func remotePeerIP(r *http.Request) net.IP {

@@ -12,6 +12,7 @@ import (
 
 func buildAppRegistry() *wbui.Registry {
 	reg := wbui.NewRegistry()
+	reg.Register(newChromiumBrowserApp())
 	reg.Register(newNixOSApp())
 	reg.Register(newSSHManagerApp())
 	reg.Register(newWBDockerApp())

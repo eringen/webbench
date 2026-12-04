@@ -569,3 +569,39 @@ input[readonly], input[type="range"] { cursor: var(--wb-arrow-cursor), default; 
   min-height: 200px;
   height: 220px;
 }
+.wb-browser-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.wb-browser-root > .wb-vbox {
+  flex: 1;
+  min-height: 0;
+}
+.wb-browser-toolbar {
+  flex-wrap: nowrap;
+}
+.wb-browser-stage {
+  flex: 1;
+  min-height: 240px;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  overflow: hidden;
+  background: var(--wb-field);
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+}
+.wb-browser-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  outline: none;
+  cursor: var(--wb-arrow-cursor), default;
+}
+.wb-browser-status {
+  flex-wrap: nowrap;
+}

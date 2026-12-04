@@ -1,6 +1,7 @@
 /webbench
 /webbench-*
 /dist/
+/browser/
 /fish/.bin/
 /fish/cache/
 *.tmp

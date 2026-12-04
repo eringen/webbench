@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"embed"
 	"encoding/hex"
@@ -91,12 +92,22 @@ func main() {
 	flag.StringVar(&allowedUsername, "allow-user", "", "Restrict login to a specific OS username (defaults to current process UID owner)")
 	flag.BoolVar(&allowRootService, "allow-root", false, "Explicitly permit running Webbench as root (UID 0)")
 	provisionOnly := flag.Bool("provision-fish", false, "Download/setup project-local portable fish in ./fish and exit")
+	provisionChromium := flag.Bool("provision-chromium", false, "Download/setup project-local portable Chromium in ./browser and exit")
 	flag.StringVar(&projectRoot, "project", projectRoot, "Project root directory holding ./fish/{runtime,config,data,cache}")
 	flag.BoolVar(&showDots, "dotfiles", false, "Include hidden dotfiles in drawers")
 	flag.Parse()
 
 	if err := configureTrustedProxies(*trustedProxies); err != nil {
 		log.Fatalf("security config error: %v", err)
+	}
+
+	if *provisionChromium {
+		bin, ver, err := provisionPortableChromium(context.Background(), projectRoot, "")
+		if err != nil {
+			log.Fatalf("provision-chromium failed: %v", err)
+		}
+		fmt.Printf("Portable Chromium provisioned:\n  version: %s\n  binary : %s\n", ver, bin)
+		return
 	}
 
 	fe, fishErr := ensureLocalFish(projectRoot)
@@ -167,6 +178,7 @@ func newHandler(fsFile, staticDir string) http.Handler {
 	prefsRegistry.Mount(mux, "/api/prefs")
 	mountUIEndpoints(mux, fsFile)
 	mountShellEndpoints(mux, fsFile)
+	mountBrowserEndpoints(mux)
 
 	// Live top-bar memory readout (polled by talkDOM poll: 3s) + external filesystem change detector
 	mux.HandleFunc("/api/mem", func(w http.ResponseWriter, r *http.Request) {

@@ -2,7 +2,7 @@
 
 An Amiga-inspired desktop for your browser, backed by your real macOS or Linux machine. Browse drives and folders, edit files, open an interactive fish terminal, and build desktop apps with the included Go SDK.
 
-Webbench ships as a **single executable** containing the desktop frontend, Topaz fonts, talkDOM, UI components, a statically linked Git engine (`go-git`), and a platform-specific fish shell. No separate frontend build, CDN access, git binary, or fish installation is needed to use the desktop.
+Webbench ships as a **single executable** containing the desktop frontend, Topaz fonts, talkDOM, UI components, a statically linked Git engine (`go-git`), a pure-Go SSH key/CDP browser controller, and a platform-specific fish shell. No separate frontend build, CDN access, git binary, `ssh-keygen`, or fish installation is needed to use the desktop.
 
 ![Webbench desktop with a sample home drawer and the embedded fish terminal](docs/screenshots/desktop.png)
 
@@ -12,7 +12,10 @@ Webbench ships as a **single executable** containing the desktop frontend, Topaz
 
 - **Explore your machine.** Open mounted drives, your home drawer, and registered apps from the desktop.
 - **Work with real files.** Create, rename, duplicate, edit, and delete files and folders. MultiView displays text and binary previews; watched directories refresh when files change outside Webbench.
-- **Use a real terminal.** The embedded fish shell runs in a PTY with interactive programs, completion, command history, keyboard shortcuts, and streamed terminal output.
+- **Use a real terminal.** The embedded fish shell runs in a PTY with full-screen TUI support (`vim`, `nvim`, `htop`, `less` via alternate screen buffer, scroll regions, and automatic window resize), distinct theme-aware colors for folders/files/executables/symlinks/archives, completion, command history, and streamed output.
+- **Browse via host network.** Open **Chromium Browser** to browse using the host computer's network (DNS, VPN, LAN, and `127.0.0.1` services), rendered with WebGL and automatic 2D Canvas fallback, with an optional on-demand portable Chromium downloader.
+- **Manage SSH keys & daemon.** Use **SSH Manager** to generate OpenSSH keys (`ed25519`, `ecdsa`, `rsa`), organize keys into groups, inspect public keys and SHA256 fingerprints, manage `authorized_keys`, and restart/activate `sshd` via `sudo`.
+- **Customize the desktop (Workbench 3.1 Prefs).** Open the **Prefs** drawer on the desktop to configure **Palette**, **WBPattern**, **Font**, **Pointer**, **ScreenMode**, **IControl**, **Time**, and **Sound** (DisplayBeep flash & retro audio tone) with live **Save / Use / Reset** controls.
 - **Monitor the host.** See live memory usage in the desktop bar and open the included SysMonitor app.
 - **Unpack archives.** Browse archive contents and extract files into a selected drawer with Unpacker.
 - **Manage NixOS.** When running on NixOS, use **NixOS Config** to create or edit system configurations with a GUI or raw `.nix` editor, inspect and switch/roll back system generations, clone or pull configuration repos with the statically linked Git engine, and run `nixos-rebuild`.
@@ -27,11 +30,41 @@ Double-click the **Apps** drawer on the desktop, then double-click an app to ope
 
 | App | Purpose |
 | --- | --- |
+| **Chromium** | Browse through the host computer's network via headless Chromium rendered in WebGL (with 2D Canvas fallback) and an on-demand portable Chromium downloader. |
 | **NixOS Config** | Detect NixOS, create/edit configurations via GUI or raw `.nix` files, manage generations, clone/pull Git config repos, and run `nixos-rebuild`. |
-| **Unpacker** | Preview and extract TAR, ZIP, GZ, TAR.GZ, and TGZ archives. |
+| **SSH Manager** | Generate, name, and group OpenSSH keys, inspect public keys/fingerprints, edit `authorized_keys`, and restart/activate SSH via `sudo`. |
 | **WBDocker** | Manage containers and images across configured Docker contexts. |
+| **Unpacker** | Preview and extract TAR, ZIP, GZ, TAR.GZ, and TGZ archives. |
 | **SysMonitor** | View host information, live memory usage, and mounted-volume capacity. |
 | **GadTools Gallery** | Explore the shared UI components and Go SDK controls. |
+
+### Chromium Browser
+
+**Chromium** runs a headless Chromium instance on the host machine controlled by a **statically linked pure-Go Chrome DevTools Protocol (CDP) & WebSocket engine** compiled into Webbench. All requests use the **host computer's network** (including host DNS, VPNs, LAN devices, and `localhost` services).
+
+- **WebGL with 2D Canvas Fallback**: Streams live Chromium frames onto a GPU-accelerated WebGL textured quad and automatically falls back to 2D Canvas (`drawImage`) if WebGL is unavailable, showing the active renderer in the status bar.
+- **Interactive Viewport**: Supports Back, Forward, Reload, address bar navigation, mouse clicks/movement, scroll wheel, keyboard typing, and automatic viewport resizing. Unsafe schemes (`file://`, `javascript:`, `data:`) are blocked.
+- **Portable Chromium Provisioner**: Automatically discovers a provisioned portable Chromium in `./browser/`, `WEBBENCH_CHROMIUM_BIN`, or system Chromium/Chrome/Brave/Edge. If none is installed, click **Download Portable Chromium** (with a live Amiga progress gauge) or run `./webbench -provision-chromium` to fetch Google's `chrome-headless-shell` (`linux/amd64`, `darwin/arm64`, `darwin/amd64`). On NixOS or `linux/arm64`, install system `chromium`.
+
+### SSH Manager
+
+**SSH Manager** uses pure-Go `golang.org/x/crypto/ssh` (statically linked—no `ssh-keygen` required) to manage keys and the host SSH daemon.
+
+- **Keys & Public Key Inspector**: Lists keys from `~/.ssh` (`General`) and named groups under `~/.ssh/groups/<group>/`, with group filters, a **Public Key** inspector displaying the `SHA256:` fingerprint and copyable OpenSSH `.pub` key, **Authorize** (adds to `authorized_keys`), and **Delete**.
+- **Create Key**: Generates OpenSSH-format key pairs (`ed25519`, `ecdsa-256`, `ecdsa-384`, `ecdsa-521`, `rsa-4096`, `rsa-2048`) with custom name, group, comment, and optional passphrase (`0600` private key permissions).
+- **Authorized Keys**: Inspects `~/.ssh/authorized_keys`, lets you paste new public keys, and removes entries with confirmation.
+- **Service & Sudo**: Detects `sshd`/`ssh` (Linux/NixOS) or `com.openssh.sshd` (macOS) and runs `restart`, `reload`, `start`, `stop`, or `status` via `sudo -S`, piping the password exclusively over stdin (never on the command line or stored).
+
+### Workbench 3.1 Prefs
+
+Double-click the **Prefs** drawer on the desktop (or choose **Webbench → Prefs...**) to customize Webbench with 8 AmigaOS 3.1-style preference editors, each supporting **Save** (persisted in `localStorage` and applied before first paint), **Use** (current session), and **Reset Defaults**:
+
+- **Palette**: Classic Workbench 3.1, Ember Dark, Workbench 1.3, MagicWB, Amber CRT, and Green CRT.
+- **WBPattern**: Desktop patterns (`Solid`, `50% Dither`, `Grid`, `Diagonal`, `Checkered`, `Stripes`, `Dots`), window patterns, and backdrop border.
+- **Font**: `TopazPlus A1200`, `Topaz A1200`, or `System Monospace` at `14px`, `16px`, or `18px`.
+- **Pointer**: Pixel-crisp AmigaOS 3.1, Workbench 1.3, High-Contrast, and Ember mouse pointer sprites in `18px`, `24px`, or `30px`.
+- **ScreenMode & IControl**: Toggle topbar memory readout, titlebar drag stripes, desktop backdrop, icon grid density (`Compact`, `Normal`, `Spacious`), and hidden dotfiles.
+- **Time & Sound**: Configure 24h/12h clock format, seconds, ISO date, Amiga **DisplayBeep** screen flash, and retro square-wave audio tone pitch/volume.
 
 ### NixOS Config
 
@@ -143,6 +176,7 @@ Use `./webbench -h` to see the available flags.
 | `-dir` | Unset | Serve frontend files from a directory instead of the embedded assets. |
 | `-dotfiles` | `false` | Include hidden files in drawers. |
 | `-provision-fish` | `false` | Prepare the embedded fish runtime and local configuration, then exit. |
+| `-provision-chromium` | `false` | Download and extract portable Chrome-for-Testing into `./browser`, then exit. |
 | `-allow-root` | `false` | Explicitly permit root operation. Avoid this for ordinary use. |
 
 For example, keep runtime files in a dedicated directory:
@@ -198,12 +232,13 @@ Single-executable distribution still creates writable runtime state:
 | `fish/data/fish/` | Fish history and persistent shell data. |
 | `fish/cache/fish/` | Shell cache. |
 | `fish/.bin/fish` | Extracted shell on macOS and the Linux disk fallback. |
+| `browser/runtime/` | On-demand portable Chromium (`chrome-headless-shell`) provisioned via UI or `-provision-chromium`. |
 
 Fish paths are relative to `-project`; `-fs` is configured independently. On Linux, Webbench first attempts to execute the embedded shell from an anonymous memory-backed file. Your host's files remain in their original locations.
 
 ## Develop apps and UI
 
-Read the [SDK guide](SDK.md) for component examples and app registration. Start with [apps.go](apps.go) for the bundled applications and [pkg/wbui](pkg/wbui/wbui.go) for the Go builders.
+Read the [SDK guide](SDK.md) for component examples and app registration, and [AGENTS.md](AGENTS.md) for mandatory AmigaOS 3.1 UI styling tokens, bevel rules, cursors, and framework consistency conventions. Start with [apps.go](apps.go) for the bundled applications and [pkg/wbui](pkg/wbui/wbui.go) for the Go builders.
 
 The frontend uses declarative talkDOM interactions with the shared [UI stylesheet](ui/webbench-ui.css) and [UI methods](ui/webbench-ui.js). For local frontend development:
 
