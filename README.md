@@ -14,7 +14,7 @@ Webbench ships as a **single executable** containing the desktop frontend, Topaz
 - **Work with real files.** Create, rename, duplicate, edit, and delete files and folders. MultiView displays text and binary previews; watched directories refresh when files change outside Webbench.
 - **Use a real terminal.** The embedded fish shell runs in a PTY with full-screen TUI support (`vim`, `nvim`, `htop`, `less` via alternate screen buffer, scroll regions, and automatic window resize), distinct theme-aware colors for folders/files/executables/symlinks/archives, completion, command history, and streamed output.
 - **Code in the browser (WBCode).** Open **WBCode** for a statically linked, zero-dependency browser IDE with a host-filesystem Explorer, multi-tab syntax-highlighted editor, workspace search, isolated `./wbcode/` settings, and an integrated project-local `fish` terminal.
-- **Browse via host network (WBBrowser).** Open **WBBrowser** for a 100% statically linked, zero-dependency host-network proxy browser with complete cookie, storage, and settings isolation from your local browser (`./browser/{config,data,cache}`).
+- **Browse via host network (WBBrowser & Chromium).** Open **WBBrowser** for a 100% statically linked, zero-dependency host-network proxy browser with complete cookie, storage, settings, and anti-SSRF host isolation (`./browser/`), or open **Chromium** for a full headless Chromium instance rendered over CDP into a WebGL/2D Canvas viewport (`./chromium/`).
 - **Manage SSH keys & daemon.** Use **SSH Manager** to generate OpenSSH keys (`ed25519`, `ecdsa`, `rsa`), organize keys into groups, inspect public keys and SHA256 fingerprints, manage `authorized_keys`, and restart/activate `sshd` via `sudo`.
 - **Customize the desktop (Workbench 3.1 Prefs).** Open the **Prefs** drawer on the desktop to configure **Palette**, **WBPattern**, **Font**, **Pointer**, **ScreenMode**, **IControl**, **Time**, and **Sound** (DisplayBeep flash & retro audio tone) with live **Save / Use / Reset** controls.
 - **Monitor the host.** See live memory usage in the desktop bar and open the included SysMonitor app.
@@ -53,8 +53,9 @@ Double-click the **Apps** drawer on the desktop, then double-click an app to ope
 
 **WBBrowser** is a 100% statically linked pure-Go host-network proxy browser compiled directly into `webbench` with zero external browser binaries or shared library dependencies. All HTTP/HTTPS traffic uses the **host computer's network** (DNS, VPN, LAN devices, and `127.0.0.1` services).
 
-- **Complete Cookie & Storage Isolation**: Upstream `Set-Cookie` headers are never forwarded to your local browser, and your local browser's cookies are never sent upstream. All proxied cookies live strictly in `./browser/data/cookies.json`, while pages render inside a sandboxed `<iframe>` without `allow-same-origin` (enforcing an opaque origin with isolated in-memory `localStorage`/`sessionStorage`).
-- **Separate Settings (`./browser/config/settings.json`)**: Configure Homepage, User-Agent, JavaScript toggle, Image loading toggle, and **Allow Self-Signed TLS** (for LAN routers, Proxmox, NAS, etc.) independently from your browser.
+- **Complete Cookie & Storage Isolation**: Upstream `Set-Cookie` headers are never forwarded to your local browser, and your local browser's cookies are never sent upstream. All proxied cookies live strictly in `./browser/data/cookies.json`, while pages render inside a sandboxed `<iframe>` without `allow-same-origin` (enforcing an opaque origin with isolated in-memory `localStorage`/`sessionStorage`, strict `CSP`, and `Permissions-Policy` blocking camera/mic/geolocation/USB/clipboard).
+- **Website-to-Host SSRF Isolation**: Dial-time IP validation always blocks link-local/cloud metadata (`169.254.0.0/16`, `fe80::/10`) and Webbench's own server port, and blocks loopback (`127.0.0.1`) and private LAN ranges (`10.x`, `172.16.x`, `192.168.x`) by default until explicitly enabled via **Allow Local / Private LAN Access** in Settings.
+- **Separate Settings (`./browser/config/settings.json`)**: Configure Homepage, User-Agent, JavaScript toggle, Image loading toggle, **Allow Local / Private LAN Access**, and **Allow Self-Signed TLS** (for LAN routers, Proxmox, NAS, etc.) independently from your browser.
 - **Session State & Clear Data**: Remembers the last visited URL in `./browser/data/state.json` and provides a **Clear Data** button to wipe isolated cookies, history, and `./browser/cache/`.
 
 ### Chromium
@@ -190,10 +191,11 @@ Use `./webbench -h` to see the available flags.
 | `-allow-user` | Unset | Further restrict login to a named account. Its UID must still match the server's effective UID. |
 | `-trusted-proxies` | Unset | Comma-separated proxy IPs/CIDRs trusted to supply forwarded scheme and client IP information. |
 | `-fs` | `filesystem.md` | Location of the generated desktop filesystem description. |
-| `-project` | Working directory | Root for local fish configuration, history, cache, and disk runtime. |
+| `-project` | Working directory | Root for project-local `./fish`, `./browser`, `./chromium`, and `./wbcode` storage. |
 | `-dir` | Unset | Serve frontend files from a directory instead of the embedded assets. |
 | `-dotfiles` | `false` | Include hidden files in drawers. |
 | `-provision-fish` | `false` | Prepare the embedded fish runtime and local configuration, then exit. |
+| `-provision-chromium` | `false` | Download/setup portable Chrome for Testing into `./chromium/runtime` and exit. |
 | `-allow-root` | `false` | Explicitly permit root operation. Avoid this for ordinary use. |
 
 For example, keep runtime files in a dedicated directory:
@@ -229,7 +231,8 @@ The authentication layer includes:
 
 - Random 256-bit session tokens and HttpOnly, SameSite=Strict cookies; Secure cookies for recognized HTTPS requests.
 - Session-bound CSRF tokens and full origin checks for authenticated mutations.
-- Per-session terminal ownership, logout revocation, and terminal-stream expiry checks.
+- Per-session terminal, WBBrowser proxy token, and Chromium ownership with logout/expiry revocation.
+- Dial-time anti-SSRF IP filtering and opaque-origin iframe sandboxing for WBBrowser proxied websites.
 - A minimal shell environment that avoids inheriting arbitrary server environment variables.
 - Per-IP and per-account login attempt counters, plus a cap on concurrent credential checks.
 - A 12-hour idle session timeout and a 24-hour maximum lifetime. Memory polling and terminal streams do not refresh idle expiry.
@@ -250,9 +253,10 @@ Single-executable distribution still creates writable runtime state:
 | `fish/cache/fish/` | Shell cache. |
 | `fish/.bin/fish` | Extracted shell on macOS and the Linux disk fallback. |
 | `browser/config/`, `browser/data/`, `browser/cache/` | Isolated WBBrowser settings (`config/settings.json`), server-side cookies (`data/cookies.json`), last URL (`data/state.json`), and cache (`cache/`), clearable via **Clear Data**. |
-| `wbcode/config/`, `wbcode/data/`, `wbcode/cache/` | Isolated WBCode IDE settings (`settings.json`), workspace state (`state.json`), and cache. |
+| `chromium/runtime/`, `chromium/data/`, `chromium/cache/` | Portable Chrome for Testing runtime (`runtime/`), isolated Chromium profile and last URL (`data/`), and cache (`cache/`). **Clear Data** wipes `data/` and `cache/` while preserving `runtime/`. |
+| `wbcode/config/`, `wbcode/data/`, `wbcode/cache/` | Isolated WBCode IDE settings (`settings.json`), workspace/hot-exit state (`state.json`), and cache. |
 
-Fish paths are relative to `-project`; `-fs` is configured independently. On Linux, Webbench first attempts to execute the embedded shell from an anonymous memory-backed file. Your host's files remain in their original locations.
+App and shell paths (`fish/`, `browser/`, `chromium/`, `wbcode/`) are relative to `-project`; `-fs` is configured independently. On Linux, Webbench first attempts to execute the embedded shell from an anonymous memory-backed file. Your host's files remain in their original locations.
 
 ## Develop apps and UI
 
