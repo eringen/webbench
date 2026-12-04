@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -382,6 +383,8 @@ func (s *BrowserSession) start() error {
 		"--no-default-browser-check",
 		"--disable-background-networking",
 		"--disable-sync",
+		"--disable-gpu",
+		"--disable-dev-shm-usage",
 		"--hide-scrollbars",
 		"--mute-audio",
 		browserDefaultURL,
@@ -390,20 +393,24 @@ func (s *BrowserSession) start() error {
 		args = append([]string{"--headless=new"}, args...)
 	}
 	if os.Geteuid() == 0 {
-		args = append(args, "--no-sandbox")
+		args = append(args, "--no-sandbox", "--disable-setuid-sandbox")
 	}
 
+	var stderrBuf bytes.Buffer
 	cmd := exec.Command(bin, args...)
+	cmd.Stderr = &stderrBuf
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("failed to launch Chromium (%s): %w", filepath.Base(bin), err)
 	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
 
 	s.mu.Lock()
 	s.cmd = cmd
 	s.userData = ""
 	s.mu.Unlock()
 
-	wsURL, err := waitForCDPWebSocket(port, 10*time.Second)
+	wsURL, err := waitForCDPWebSocket(port, 12*time.Second, exited, &stderrBuf)
 	if err != nil {
 		s.Close()
 		return err
@@ -418,11 +425,23 @@ func (s *BrowserSession) start() error {
 	return nil
 }
 
-func waitForCDPWebSocket(port int, timeout time.Duration) (string, error) {
+func waitForCDPWebSocket(port int, timeout time.Duration, exited <-chan error, stderrBuf *bytes.Buffer) (string, error) {
 	deadline := time.Now().Add(timeout)
 	client := &http.Client{Timeout: 800 * time.Millisecond}
 	listURL := fmt.Sprintf("http://127.0.0.1:%d/json/list", port)
 	for time.Now().Before(deadline) {
+		select {
+		case err := <-exited:
+			msg := strings.TrimSpace(stderrBuf.String())
+			if len(msg) > 220 {
+				msg = msg[len(msg)-220:]
+			}
+			if msg != "" {
+				return "", fmt.Errorf("Chromium exited early (%v): %s", err, msg)
+			}
+			return "", fmt.Errorf("Chromium exited early: %v", err)
+		default:
+		}
 		resp, err := client.Get(listURL)
 		if err == nil {
 			var targets []struct {
@@ -438,6 +457,13 @@ func waitForCDPWebSocket(port int, timeout time.Duration) (string, error) {
 			}
 		}
 		time.Sleep(120 * time.Millisecond)
+	}
+	msg := strings.TrimSpace(stderrBuf.String())
+	if len(msg) > 220 {
+		msg = msg[len(msg)-220:]
+	}
+	if msg != "" {
+		return "", fmt.Errorf("timed out waiting for Chromium DevTools: %s", msg)
 	}
 	return "", errors.New("timed out waiting for Chromium DevTools WebSocket")
 }
@@ -776,7 +802,6 @@ func (s *BrowserSession) Close() {
 	}
 	if cmd != nil && cmd.Process != nil {
 		_ = cmd.Process.Kill()
-		_, _ = cmd.Process.Wait()
 	}
 	if userData != "" {
 		_ = os.RemoveAll(userData)
