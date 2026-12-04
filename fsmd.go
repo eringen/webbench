@@ -599,6 +599,7 @@ func renderOpenWindow(w http.ResponseWriter, r *http.Request, fsFile string, tre
 		actions = append(actions,
 			wbui.MiniButton("+Drawer", "windows fs-mkdir: "+id),
 			wbui.MiniButton("+File", "windows fs-touch: "+id),
+			wbui.MiniButton("Upload", "windows fs-upload: "+id),
 			wbui.MiniButton("Shell", fmt.Sprintf("windows get: /api/win?kind=shell&dir=%s apply: append", url.QueryEscape(n.Meta["realpath"]))),
 		)
 	}
@@ -704,7 +705,7 @@ func renderSystemWindow(r *http.Request, fsFile, kind string) string {
 		wb := orDefault(tree.Meta["webbench"], "40.42")
 		return wbui.EasyRequest("req:about", "About Webbench", 460, 235,
 			wbui.BevelBox(fmt.Sprintf("Kickstart %s / Webbench %s", ks, wb),
-				wbui.Text("Copyright (c) 1985-1993 Commodore-Amiga, Inc."),
+				wbui.Text("Inspired by Amiga Workbench 3.1."),
 				wbui.Text("Webbench 3.1 - Powered by Go, pkg/wbui, amigafonts & talkDOM."),
 			),
 		).Render()

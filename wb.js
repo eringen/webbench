@@ -83,6 +83,51 @@
       const name = dir ? await window.wbDialogs.prompt('New File name:') : (await window.wbDialogs.alert('Open a drawer window first.'), '');
       if (name) talkDOM.send(`status post: /api/fs/op?op=touch&path=${enc(dir)}&name=${enc(name)} apply: text`);
     },
+    'fs-upload:': async (_el, target) => {
+      const dir = targetDirPath(target);
+      if (!dir) { await window.wbDialogs.alert('Open a drawer window first.'); return; }
+      const win = target === 'active' ? $('.wb-window.active') : $(`#${target}`);
+      const infoEl = win && $('.wb-subbar-info', win);
+      const picker = Object.assign(document.createElement('input'), { type: 'file', multiple: true, style: 'display:none' });
+      document.body.appendChild(picker);
+      picker.addEventListener('change', async () => {
+        const files = [...(picker.files || [])];
+        picker.remove();
+        if (!files.length) return;
+        const origInfo = infoEl ? infoEl.textContent : '';
+        let uploaded = 0;
+        let lastTrig = '';
+        try {
+          for (let i = 0; i < files.length; i++) {
+            const f = files[i];
+            if (infoEl) infoEl.textContent = `[BUSY] Uploading ${f.name} (${i + 1}/${files.length})...`;
+            setStatus(`Uploading ${f.name}...`);
+            const res = await fetch(`/api/file/upload?dir=${enc(dir)}&name=${enc(f.name)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/octet-stream' },
+              body: f
+            });
+            if (!res.ok) {
+              await window.wbDialogs.alert(`Upload of "${f.name}" failed: ${await res.text()}`);
+              break;
+            }
+            uploaded++;
+            const trig = res.headers.get('X-TalkDOM-Trigger');
+            if (trig) lastTrig = trig;
+          }
+        } catch (err) {
+          await window.wbDialogs.alert('Upload failed: ' + (err?.message || err));
+        } finally {
+          if (infoEl) infoEl.textContent = origInfo;
+        }
+        if (uploaded > 0) {
+          setStatus(`Uploaded ${uploaded} file${uploaded === 1 ? '' : 's'} to ${dir}`);
+          if (lastTrig) talkDOM.send(lastTrig);
+        }
+      }, { once: true });
+      picker.addEventListener('cancel', () => picker.remove(), { once: true });
+      picker.click();
+    },
     'fs-copy:': () => { const rp = selectedEl()?.dataset.realpath; if (rp) talkDOM.send(`status post: /api/fs/op?op=copy&path=${enc(rp)} apply: text`); },
     'fs-rename:': async () => {
       const el = selectedEl(), rp = el?.dataset.realpath, cur = selected?.split('/').pop() || '';
@@ -134,8 +179,33 @@
       const trig = res.headers.get('X-TalkDOM-Trigger');
       if (trig) talkDOM.send(trig);
     },
-    'last-msg:': () => window.wbDialogs.alert($('[receiver="status"]')?.textContent || 'Webbench 3.1 ready.')
+    'last-msg:': () => window.wbDialogs.alert($('[receiver="status"]')?.textContent || 'Webbench 3.1 ready.'),
+    'wb-fullscreen:': async () => {
+      try {
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        if (fsEl) {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        } else {
+          const root = document.documentElement;
+          if (root.requestFullscreen) await root.requestFullscreen();
+          else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
+        }
+      } catch (err) {
+        setStatus('Fullscreen unavailable: ' + (err?.message || err));
+      }
+    }
   });
+
+  const syncFullscreenBtn = () => {
+    const btn = $('[data-fullscreen-btn]');
+    if (!btn) return;
+    const on = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.title = on ? 'Exit Fullscreen' : 'Toggle Fullscreen';
+  };
+  document.addEventListener('fullscreenchange', syncFullscreenBtn);
+  document.addEventListener('webkitfullscreenchange', syncFullscreenBtn);
 
   /* ---------- Interactive PTY Terminal Stream & Keystroke Bridge ---------- */
   const sendTerm = (id, data) => {

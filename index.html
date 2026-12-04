@@ -174,8 +174,8 @@
     <div class="wb-screen-title" receiver="membar get: /api/mem apply: text poll: 3s" accepts="text">Webbench 3.1   Reading memory...</div>
     <span hidden receiver="status" accepts="text">Webbench 3.1 ready.</span>
 
-    <!-- Authentic Amiga 3.1 Screen Depth Gadget -->
-    <button type="button" class="wb-screen-depth" title="Cycle Windows (Depth)" aria-label="Cycle Windows" sender="windows wb-cycle-win: depth">
+    <!-- Top-Right Screen Gadget (Fullscreen Mode Toggle) -->
+    <button type="button" class="wb-screen-depth" data-fullscreen-btn title="Toggle Fullscreen" aria-label="Toggle Fullscreen" aria-pressed="false" sender="desktop wb-fullscreen: toggle">
       <span class="wb-glyph-depth" aria-hidden="true"></span>
     </button>
   </header>

@@ -360,4 +360,25 @@ func TestMultiViewImageViewing(t *testing.T) {
 	if recDir.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for directory download, got %d", recDir.Code)
 	}
+
+	// Drawer window includes Upload button and /api/file/upload writes files safely
+	recDrawer := httptest.NewRecorder()
+	handler.ServeHTTP(recDrawer, httptest.NewRequest(http.MethodGet, "/api/open?path=TestVol", nil))
+	if recDrawer.Code != http.StatusOK || !strings.Contains(recDrawer.Body.String(), "fs-upload:") {
+		t.Fatalf("expected Upload button in drawer window: status=%d", recDrawer.Code)
+	}
+	recUp := httptest.NewRecorder()
+	handler.ServeHTTP(recUp, httptest.NewRequest(http.MethodPost, "/api/file/upload?dir="+url.QueryEscape(tmp)+"&name=uploaded.txt", strings.NewReader("payload-123")))
+	if recUp.Code != http.StatusOK || recUp.Header().Get("X-TalkDOM-Trigger") == "" {
+		t.Fatalf("POST /api/file/upload failed: status=%d body=%q", recUp.Code, recUp.Body.String())
+	}
+	gotUp, err := os.ReadFile(filepath.Join(tmp, "uploaded.txt"))
+	if err != nil || string(gotUp) != "payload-123" {
+		t.Fatalf("uploaded file mismatch: %q err=%v", string(gotUp), err)
+	}
+	recBadName := httptest.NewRecorder()
+	handler.ServeHTTP(recBadName, httptest.NewRequest(http.MethodPost, "/api/file/upload?dir="+url.QueryEscape(tmp)+"&name=../escape.txt", strings.NewReader("bad")))
+	if recBadName.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for path traversal upload name, got %d", recBadName.Code)
+	}
 }

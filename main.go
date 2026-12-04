@@ -378,6 +378,80 @@ func newHandler(fsFile, staticDir string) http.Handler {
 		_, _ = io.Copy(w, f)
 	})
 
+	// Upload a file directly into a drawer/directory from a folder window
+	mux.HandleFunc("/api/file/upload", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		sess := sessionFromRequest(r)
+		if sess == nil || sess.UID != strconv.Itoa(os.Geteuid()) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		rawDir := r.URL.Query().Get("dir")
+		rawName := strings.TrimSpace(r.URL.Query().Get("name"))
+		if rawDir == "" || rawName == "" {
+			http.Error(w, "dir and name required", http.StatusBadRequest)
+			return
+		}
+		if strings.ContainsAny(rawName, "/\\\x00") || rawName == "." || rawName == ".." {
+			http.Error(w, "invalid filename", http.StatusBadRequest)
+			return
+		}
+		cleanDir := filepath.Clean(rawDir)
+		if !filepath.IsAbs(cleanDir) {
+			http.Error(w, "dir must be absolute", http.StatusBadRequest)
+			return
+		}
+		st, err := os.Stat(cleanDir)
+		if err != nil || !st.IsDir() {
+			http.Error(w, "destination directory not found", http.StatusBadRequest)
+			return
+		}
+
+		const maxUploadBytes = 256 * 1024 * 1024
+		r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes)
+
+		tmpFile, err := os.CreateTemp(cleanDir, ".wb-upload-*.tmp")
+		if err != nil {
+			http.Error(w, "cannot write to directory: "+err.Error(), http.StatusForbidden)
+			return
+		}
+		tmpPath := tmpFile.Name()
+		cleanup := func() {
+			_ = tmpFile.Close()
+			_ = os.Remove(tmpPath)
+		}
+
+		n, copyErr := io.Copy(tmpFile, r.Body)
+		if copyErr != nil {
+			cleanup()
+			http.Error(w, "upload failed: "+copyErr.Error(), http.StatusBadRequest)
+			return
+		}
+		if err := tmpFile.Chmod(0o644); err != nil {
+			_ = err
+		}
+		if err := tmpFile.Close(); err != nil {
+			_ = os.Remove(tmpPath)
+			http.Error(w, "upload close failed: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		dstPath := filepath.Join(cleanDir, rawName)
+		if err := os.Rename(tmpPath, dstPath); err != nil {
+			_ = os.Remove(tmpPath)
+			http.Error(w, "failed to save file: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		_ = syncFilesystemMD(fsFile)
+		markFingerprintCurrent()
+		w.Header().Set("X-TalkDOM-Trigger", refreshTrigger)
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = fmt.Fprintf(w, "Uploaded %s (%s)", rawName, formatBytesShort(n))
+	})
+
 	// Real filesystem manipulations (mkdir, touch, rename, copy, delete, write)
 	mux.HandleFunc("/api/fs/op", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {

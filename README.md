@@ -10,8 +10,8 @@ Webbench ships as a **single executable** containing the desktop frontend, Topaz
 
 ## What you can do
 
-- **Explore your machine.** Open mounted drives, your home drawer, and registered apps from the desktop.
-- **Work with real files.** Create, rename, duplicate, edit, **download** (**Icons → Download**), and delete files and folders. **MultiView** displays text, images (`PNG`, `JPEG`, `GIF`, `WebP`, `BMP`, `ICO`, `AVIF`, `SVG` with Fit / 1:1 zoom, `BUSY` loading indicator, and `[WxH]` pixel dimensions), and binary previews; watched directories refresh when files change outside Webbench.
+- **Explore your machine.** Open mounted drives, your home drawer, and registered apps from the desktop, and toggle browser **fullscreen mode** from the top-right screen gadget.
+- **Work with real files.** Create, rename, duplicate, edit, **upload** (drawer **Upload** button), **download** (**Icons → Download**), and delete files and folders. **MultiView** displays text, images (`PNG`, `JPEG`, `GIF`, `WebP`, `BMP`, `ICO`, `AVIF`, `SVG` with Fit / 1:1 zoom, `BUSY` loading indicator, and `[WxH]` pixel dimensions), and binary previews; watched directories refresh when files change outside Webbench.
 - **Use a real terminal.** The embedded fish shell runs in a PTY with full-screen TUI support (`vim`, `nvim`, `htop`, `less` via alternate screen buffer, scroll regions, and automatic window resize), distinct theme-aware colors for folders/files/executables/symlinks/archives, completion, command history, and streamed output.
 - **Code in the browser (WBCode).** Open **WBCode** for a statically linked, zero-dependency browser IDE with a host-filesystem Explorer, multi-tab syntax-highlighted editor, workspace search, isolated `./wbcode/` settings, and an integrated project-local `fish` terminal.
 - **Browse via host network (WBBrowser & Chromium).** Open **WBBrowser** for a 100% statically linked, zero-dependency host-network proxy browser with complete cookie, storage, settings, and anti-SSRF host isolation (`./browser/`), or open **Chromium** for a full headless Chromium instance rendered over CDP into a WebGL/2D Canvas viewport (`./chromium/`).
