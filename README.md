@@ -243,6 +243,7 @@ Single-executable distribution still creates writable runtime state:
 | `fish/cache/fish/` | Shell cache. |
 | `fish/.bin/fish` | Extracted shell on macOS and the Linux disk fallback. |
 | `browser/runtime/` | On-demand portable Chromium (`chrome-headless-shell`) provisioned via UI or `-provision-chromium`. |
+| `browser/config/`, `browser/data/`, `browser/cache/` | Isolated Chromium profile/cookies (`data/profile/`), last session URL (`data/state.json`), and disk cache (`cache/`), clearable via **Clear Data**. |
 | `wbcode/config/`, `wbcode/data/`, `wbcode/cache/` | Isolated WBCode IDE settings (`settings.json`), workspace state (`state.json`), and cache. |
 
 Fish paths are relative to `-project`; `-fs` is configured independently. On Linux, Webbench first attempts to execute the embedded shell from an anonymous memory-backed file. Your host's files remain in their original locations.

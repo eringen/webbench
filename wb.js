@@ -360,6 +360,13 @@
         const btn = e.target.closest('[data-br-act]');
         if (!btn) return;
         const act = btn.dataset.brAct;
+        if (act === 'clear-data') {
+          if (!(await window.wbDialogs.confirm('Clear Chromium cookies, session data, and disk cache in ./browser/?'))) return;
+          if (statusEl) statusEl.textContent = 'Clearing Chromium data & cache...';
+          const res = await postAction('clear-data');
+          if (statusEl) statusEl.textContent = res.ok ? (await res.text()) + ' — click Reload in window bar to start fresh.' : 'Clear failed: ' + (await res.text());
+          return;
+        }
         if (act === 'go') postAction('nav', `&url=${enc(urlInput?.value || '')}`);
         else postAction(act);
       });

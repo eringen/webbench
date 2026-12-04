@@ -251,3 +251,48 @@ func TestChromiumProvisionManifestAndExtract(t *testing.T) {
 		t.Fatalf("expected executable permissions on %s: %v", bin, err)
 	}
 }
+
+func TestBrowserStructuredStorageAndClearData(t *testing.T) {
+	origRoot := projectRoot
+	tmpRoot := t.TempDir()
+	projectRoot = tmpRoot
+	t.Cleanup(func() { projectRoot = origRoot })
+
+	bp, err := ensureBrowserStorage(tmpRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveBrowserState(tmpRoot, browserState{LastURL: "https://nixos.org"})
+	if err := os.WriteFile(filepath.Join(bp.ProfileDir, "Cookies"), []byte("cookie-data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bp.CacheDir, "entry.bin"), []byte("cache-data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Put a marker in browser/runtime/ to ensure clear-data preserves downloaded portable Chromium!
+	rtMarker := filepath.Join(bp.Root, "runtime", "keep-me")
+	if err := os.MkdirAll(filepath.Dir(rtMarker), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rtMarker, []byte("runtime"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := loadBrowserState(tmpRoot).LastURL; got != "https://nixos.org" {
+		t.Fatalf("loadBrowserState().LastURL = %q", got)
+	}
+
+	fsPath := filepath.Join(tmpRoot, "filesystem.md")
+	handler := withTestAuth(t, newHandler(fsPath, ""))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/browser/action?id=test&op=clear-data", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("clear-data failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if fileExists(filepath.Join(bp.ProfileDir, "Cookies")) || fileExists(filepath.Join(bp.CacheDir, "entry.bin")) || fileExists(bp.StateFile) {
+		t.Fatal("expected profile cookies, cache, and state.json to be cleared")
+	}
+	if !fileExists(rtMarker) {
+		t.Fatal("clear-data must preserve ./browser/runtime/")
+	}
+}

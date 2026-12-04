@@ -28,6 +28,71 @@ const (
 	browserDefaultURL    = "about:blank"
 )
 
+type browserPaths struct {
+	Root       string
+	ConfigDir  string
+	DataDir    string
+	ProfileDir string
+	CacheDir   string
+	StateFile  string
+}
+
+type browserState struct {
+	LastURL string `json:"lastUrl"`
+}
+
+func projectBrowserPaths(root string) browserPaths {
+	base := filepath.Join(root, "browser")
+	return browserPaths{
+		Root:       base,
+		ConfigDir:  filepath.Join(base, "config"),
+		DataDir:    filepath.Join(base, "data"),
+		ProfileDir: filepath.Join(base, "data", "profile"),
+		CacheDir:   filepath.Join(base, "cache"),
+		StateFile:  filepath.Join(base, "data", "state.json"),
+	}
+}
+
+func ensureBrowserStorage(root string) (browserPaths, error) {
+	p := projectBrowserPaths(root)
+	for _, d := range []string{p.ConfigDir, p.DataDir, p.ProfileDir, p.CacheDir} {
+		if err := os.MkdirAll(d, 0755); err != nil {
+			return p, err
+		}
+	}
+	return p, nil
+}
+
+func loadBrowserState(root string) browserState {
+	p, _ := ensureBrowserStorage(root)
+	var st browserState
+	if data, err := os.ReadFile(p.StateFile); err == nil {
+		_ = json.Unmarshal(data, &st)
+	}
+	return st
+}
+
+func saveBrowserState(root string, st browserState) {
+	p, err := ensureBrowserStorage(root)
+	if err != nil {
+		return
+	}
+	b, _ := json.MarshalIndent(st, "", "  ")
+	_ = os.WriteFile(p.StateFile, append(b, '\n'), 0644)
+}
+
+func clearBrowserDataAndCache(root string) error {
+	p := projectBrowserPaths(root)
+	for _, d := range []string{p.ProfileDir, p.CacheDir} {
+		if err := os.RemoveAll(d); err != nil {
+			return err
+		}
+	}
+	_ = os.Remove(p.StateFile)
+	_, err := ensureBrowserStorage(root)
+	return err
+}
+
 type browserFrame struct {
 	Frame   string `json:"frame,omitempty"`
 	URL     string `json:"url"`
@@ -105,6 +170,9 @@ func newChromiumBrowserApp() *wbui.App {
 			id := wbui.NextWindowID()
 			initialURL := normalizeBrowserURL(r.URL.Query().Get("url"))
 			if initialURL == "" {
+				initialURL = normalizeBrowserURL(loadBrowserState(projectRoot).LastURL)
+			}
+			if initialURL == "" || initialURL == browserDefaultURL {
 				initialURL = "https://example.com"
 			}
 			bin := findChromiumBinary()
@@ -123,6 +191,7 @@ func newChromiumBrowserApp() *wbui.App {
 					`<button type="button" class="wb-btn" data-br-act="reload" title="Reload">Reload</button>`+
 					`<div class="wb-string-wrap wb-grow"><input class="wb-string" data-br-url value="%s" placeholder="https://..." autocomplete="off"></div>`+
 					`<button type="button" class="wb-btn" data-br-act="go">Go</button>`+
+					`<button type="button" class="wb-btn" data-br-act="clear-data" title="Clear cookies, profile data, and disk cache in ./browser/">Clear Data</button>`+
 					`</div>`,
 				htmlEscape(initialURL),
 			))
@@ -297,7 +366,7 @@ func (s *BrowserSession) start() error {
 	if err != nil {
 		return err
 	}
-	userData, err := os.MkdirTemp("", "webbench-chromium-*")
+	bp, err := ensureBrowserStorage(projectRoot)
 	if err != nil {
 		return err
 	}
@@ -306,7 +375,8 @@ func (s *BrowserSession) start() error {
 		"--remote-debugging-address=127.0.0.1",
 		fmt.Sprintf("--remote-debugging-port=%d", port),
 		"--remote-allow-origins=*",
-		"--user-data-dir=" + userData,
+		"--user-data-dir=" + bp.ProfileDir,
+		"--disk-cache-dir=" + bp.CacheDir,
 		fmt.Sprintf("--window-size=%d,%d", s.width, s.height),
 		"--no-first-run",
 		"--no-default-browser-check",
@@ -325,13 +395,12 @@ func (s *BrowserSession) start() error {
 
 	cmd := exec.Command(bin, args...)
 	if err := cmd.Start(); err != nil {
-		_ = os.RemoveAll(userData)
 		return fmt.Errorf("failed to launch Chromium (%s): %w", filepath.Base(bin), err)
 	}
 
 	s.mu.Lock()
 	s.cmd = cmd
-	s.userData = userData
+	s.userData = ""
 	s.mu.Unlock()
 
 	wsURL, err := waitForCDPWebSocket(port, 10*time.Second)
@@ -495,6 +564,9 @@ func (s *BrowserSession) cdpReadLoop(ws *websocket.Conn) {
 				s.url = ev.Frame.URL
 				s.notifyLocked()
 				s.mu.Unlock()
+				if ev.Frame.URL != browserDefaultURL {
+					saveBrowserState(projectRoot, browserState{LastURL: ev.Frame.URL})
+				}
 			}
 		case "Page.loadEventFired":
 			go s.refreshPageMeta()
@@ -792,6 +864,16 @@ func mountBrowserEndpoints(mux *http.ServeMux) {
 		if op == "close" {
 			closeBrowserSession(auth.Token, id)
 			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if op == "clear-data" {
+			closeBrowserSessionsForOwner(auth.Token)
+			if err := clearBrowserDataAndCache(projectRoot); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = w.Write([]byte("Cleared Chromium profile data, cookies, and cache in ./browser/"))
 			return
 		}
 		sess, err := getOrStartBrowserSession(auth, id, "")
