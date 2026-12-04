@@ -151,11 +151,28 @@
     'wb-redirect:': (_el, target) => { window.location.replace(target || '/'); },
     'wb-toggle:': (el, cls) => el.classList.toggle(cls),
     'wb-theme:': (_el, mode) => {
-      const root = document.documentElement;
-      const dark = mode === 'toggle' ? root.dataset.theme !== 'dark' : mode === 'dark';
-      if (dark) root.dataset.theme = 'dark'; else delete root.dataset.theme;
-      try { localStorage.setItem('wb-theme', dark ? 'dark' : 'light'); } catch (_) { /* ignore */ }
-      $$('[data-theme-toggle]').forEach((b) => b.setAttribute('aria-checked', String(dark)));
+      const cur = window.wbPrefs?.get?.() || {};
+      const dark = mode === 'toggle' ? cur.palette !== 'dark' : mode === 'dark';
+      if (window.wbPrefs) {
+        window.wbPrefs.apply({ palette: dark ? 'dark' : 'classic' }, true);
+      } else {
+        const root = document.documentElement;
+        if (dark) root.dataset.theme = 'dark'; else delete root.dataset.theme;
+        try { localStorage.setItem('wb-theme', dark ? 'dark' : 'light'); } catch (_) { /* ignore */ }
+        $$('[data-theme-toggle]').forEach((b) => b.setAttribute('aria-checked', String(dark)));
+      }
+    },
+    'wb-prefs:': (_el, payload) => {
+      if (!window.wbPrefs) return;
+      if (payload === 'reset') { window.wbPrefs.reset(true); tickClocks(); return; }
+      if (payload === 'beep') { window.wbPrefs.beep(); return; }
+      try {
+        const parsed = JSON.parse(decodeURIComponent(payload));
+        const persist = parsed.__save === true;
+        delete parsed.__save;
+        window.wbPrefs.apply(parsed, persist);
+        tickClocks();
+      } catch (_) { /* ignore malformed payload */ }
     },
     'wb-close:': (_el, id) => $(`#${id}`)?.remove(),
     'wb-close-active:': () => $('.wb-window.active')?.remove(),
@@ -267,11 +284,17 @@
 
   const tickClocks = () => {
     const now = new Date(), s = now.getSeconds(), m = now.getMinutes(), h = now.getHours();
+    const p = window.wbPrefs?.get?.() || { clock24h: true, clockSeconds: true, clockDate: false };
+    const pad = (n) => String(n).padStart(2, '0');
+    const hh = p.clock24h ? pad(h) : pad(((h + 11) % 12) + 1);
+    const suffix = p.clock24h ? '' : (h >= 12 ? ' PM' : ' AM');
+    const timeStr = `${hh}:${pad(m)}${p.clockSeconds ? ':' + pad(s) : ''}${suffix}`;
+    const label = p.clockDate ? `${now.toISOString().slice(0, 10)} ${timeStr}` : timeStr;
     $$('[data-clock-root]').forEach((el) => {
       $('.clk-s', el)?.setAttribute('transform', `rotate(${s * 6} 50 50)`);
       $('.clk-m', el)?.setAttribute('transform', `rotate(${m * 6 + s * 0.1} 50 50)`);
       $('.clk-h', el)?.setAttribute('transform', `rotate(${(h % 12) * 30 + m * 0.5} 50 50)`);
-      const d = $('[data-clock-digital]', el); if (d) d.textContent = now.toTimeString().slice(0, 8);
+      const d = $('[data-clock-digital]', el); if (d) d.textContent = label;
     });
   };
   setInterval(tickClocks, 1000);

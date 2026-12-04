@@ -331,6 +331,8 @@ func MiniButton(label, senderExpr string) Node {
 var validIcons = map[string]bool{
 	"ram": true, "disk": true, "hdd": true, "drawer": true, "trash": true,
 	"shell": true, "prefs": true, "clock": true, "tool": true, "script": true, "doc": true,
+	"prefs-palette": true, "prefs-pattern": true, "prefs-font": true, "prefs-pointer": true,
+	"prefs-screen": true, "prefs-icontrol": true, "prefs-time": true, "prefs-sound": true,
 }
 
 // IconSVG renders a 2-state pixel-art Amiga icon referencing the SVG sprite sheet.

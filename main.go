@@ -55,8 +55,9 @@ var (
 	authUserMu       sync.RWMutex
 	authenticatedUsr *user.User
 
-	projectRoot = mustGetwd()
-	appRegistry = buildAppRegistry()
+	projectRoot   = mustGetwd()
+	appRegistry   = buildAppRegistry()
+	prefsRegistry = buildPrefsRegistry()
 )
 
 func setAuthenticatedUser(u *user.User) {
@@ -163,6 +164,7 @@ func newHandler(fsFile, staticDir string) http.Handler {
 	mux.HandleFunc("/api/unpack", unpackHandler)
 	mux.HandleFunc("/api/picker", pickerHandler)
 	appRegistry.Mount(mux, "/api/apps")
+	prefsRegistry.Mount(mux, "/api/prefs")
 	mountUIEndpoints(mux, fsFile)
 	mountShellEndpoints(mux, fsFile)
 
@@ -594,6 +596,9 @@ func syncFilesystemMD(destPath string) error {
 
 	// 3. Registered Webbench UI SDK Applications drawer on the desktop
 	appRegistry.WriteFilesystemDrawer(&b, "/api/apps")
+
+	// 4. Workbench 3.1 Prefs drawer on the desktop
+	writePrefsFilesystemDrawer(prefsRegistry, &b, "/api/prefs")
 
 	tmp := destPath + ".tmp"
 	if err := os.WriteFile(tmp, []byte(b.String()), 0644); err != nil {

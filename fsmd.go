@@ -451,6 +451,9 @@ func renderOpenWindow(w http.ResponseWriter, r *http.Request, fsFile string, tre
 	}
 	if winURL := n.Meta["winurl"]; winURL != "" {
 		appID := filepath.Base(winURL)
+		if strings.HasPrefix(winURL, "/api/prefs/") {
+			return renderRegistryWindow(r, prefsRegistry, "/api/prefs", "prefs", appID, n.Name, n.Meta["comment"])
+		}
 		return renderSDKAppWindow(r, appID, n.Name, n.Meta["comment"])
 	}
 	if n.Meta["type"] == "app" && n.Meta["app"] == "shell" {
@@ -604,17 +607,21 @@ func renderInfoRequester(tree *FSTree, n *FSNode) wbui.Node {
 }
 
 func renderSDKAppWindow(r *http.Request, appID, fallbackTitle, fallbackComment string) string {
-	for _, a := range appRegistry.Apps() {
+	return renderRegistryWindow(r, appRegistry, "/api/apps", "sdk", appID, fallbackTitle, fallbackComment)
+}
+
+func renderRegistryWindow(r *http.Request, reg *wbui.Registry, prefix, keyPrefix, appID, fallbackTitle, fallbackComment string) string {
+	for _, a := range reg.Apps() {
 		if a.ID == appID {
 			id := wbui.NextWindowID()
-			winURL := "/api/apps/" + a.ID
+			winURL := prefix + "/" + a.ID
 			var body wbui.Node
 			if a.Render != nil {
 				body = a.Render(r)
 			}
 			return wbui.Window(wbui.WindowSpec{
 				ID:            id,
-				Key:           "sdk:" + a.ID,
+				Key:           keyPrefix + ":" + a.ID,
 				Title:         a.Name,
 				Width:         a.Width,
 				Height:        a.Height,
