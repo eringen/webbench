@@ -154,6 +154,8 @@ Screenshots were captured from the running application using a temporary local p
 
 ## Quick start
 
+Download the executable for your OS and architecture from [GitHub Releases](https://github.com/eringen/webbench/releases). Linux and macOS builds are available for `amd64` (Intel/AMD) and `arm64` (ARM/Apple Silicon). Rename the downloaded executable to `webbench`, then run `chmod +x ./webbench` and `./webbench`. Each release includes `checksums.txt` with SHA-256 hashes.
+
 Build from the repository using Go 1.24 or later:
 
 ```sh
@@ -189,6 +191,21 @@ make build   # dist/webbench (current host)
 Copy the matching executable to the target machine. The build embeds the assets as they exist at compile time; rebuild after changing the frontend or embedded shell payloads.
 
 The host still provides OS authentication, PTY support, and commands you run inside the terminal. Linux/NixOS authentication uses the host's `su`/PAM setup; macOS uses OpenDirectory through `dscl`, with a `su` fallback.
+
+## Publishing releases
+
+The [Build and release workflow](.github/workflows/release.yml) tests on Linux and macOS and checks all four release builds on pushes to `main` and pull requests. Push a version tag to publish a release after these checks pass:
+
+```sh
+git tag -a v3.1.0 -m "Webbench v3.1.0"
+git push origin v3.1.0
+```
+
+Use a new `vMAJOR.MINOR.PATCH` tag for each release. Tags such as `v3.2.0-rc.1` produce prereleases. The workflow uploads the four standalone executables and `checksums.txt`, generates release notes, and publishes only after all uploads succeed. It uses GitHub's built-in token; no additional secrets are required.
+
+The workflow can also be run manually against an existing version tag. Rerunning a failed release completes its draft; an already published release is left unchanged. A manual run against a branch only runs validation.
+
+To verify downloaded files, place the executables and `checksums.txt` in the same directory and run `sha256sum --check --ignore-missing checksums.txt` on Linux. On macOS, use `shasum -a 256 ./webbench-darwin-arm64` (or the `amd64` filename) and compare the result with its entry in `checksums.txt` before renaming the executable.
 
 ## Configuration
 
