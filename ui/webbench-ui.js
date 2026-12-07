@@ -301,4 +301,10 @@
   });
 
   $$('[data-theme-toggle]').forEach((b) => b.setAttribute('aria-checked', String(document.documentElement.dataset.theme === 'dark')));
+
+  $('[receiver="login-status"]')?.addEventListener('talkdom:error', (e) => {
+    const code = e.detail?.error;
+    const msg = code === 429 ? 'Too many login attempts. Please wait 60 seconds.' : 'Authentication failed - unauthorized or invalid credentials.';
+    e.currentTarget.innerHTML = `<div class="wb-sysalert">${msg}</div>`;
+  });
 })();

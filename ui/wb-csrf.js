@@ -1,6 +1,7 @@
-/* Webbench Same-Origin CSRF Fetch Interceptor (loaded before talkDOM) */
+/* Webbench Same-Origin CSRF Fetch Interceptor & talkDOM Config (loaded before talkDOM) */
 (() => {
   'use strict';
+  window.talkDOMConfig = Object.assign({ csrfMeta: 'wb-csrf', csrfHeader: 'X-Webbench-CSRF' }, window.talkDOMConfig);
   const origFetch = window.fetch.bind(window);
   window.fetch = (input, init = {}) => {
     const method = String(init.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();

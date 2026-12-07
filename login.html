@@ -10,7 +10,6 @@
   <link rel="stylesheet" href="ui/webbench-ui.css">
   <script src="ui/wb-theme.js"></script>
   <script src="ui/wb-csrf.js"></script>
-  <script>window.talkDOMConfig = { csrfMeta: 'wb-csrf', csrfHeader: 'X-Webbench-CSRF' };</script>
   <script src="vendor-assets/talkdom.min.js"></script>
 </head>
 <body class="wb-body">
@@ -89,12 +88,5 @@
   </div>
 
   <script src="ui/webbench-ui.js"></script>
-  <script>
-    document.querySelector('[receiver="login-status"]')?.addEventListener('talkdom:error', (e) => {
-      const code = e.detail?.error;
-      const msg = code === 429 ? 'Too many login attempts. Please wait 60 seconds.' : 'Authentication failed - unauthorized or invalid credentials.';
-      e.currentTarget.innerHTML = `<div class="wb-sysalert">${msg}</div>`;
-    });
-  </script>
 </body>
 </html>
