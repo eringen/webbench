@@ -605,6 +605,16 @@ strong {
   color: var(--wb-fill-text);
 }
 
+/* Amiga Workbench 3.1 Rubberband (Marquee) Selection Box */
+.wb-rubberband {
+  position: fixed;
+  pointer-events: none;
+  z-index: 9999;
+  border: 1px dashed var(--wb-text);
+  outline: 1px solid var(--wb-white);
+  background: transparent;
+}
+
 /* ==========================================================================
    Amiga Intuition V40 Floating Windows
    ========================================================================== */
