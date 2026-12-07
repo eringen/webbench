@@ -6,6 +6,7 @@
   if (!M) return;
 
   let selected = null;
+  const selectedSet = new Set();
   const terms = new Map();
   const browsers = new Map();
   const enc = encodeURIComponent;
@@ -14,6 +15,13 @@
   const $$ = (q, r = document) => [...r.querySelectorAll(q)];
   const setStatus = (msg) => { const el = $('[receiver="status"]'); if (el) talkDOM.deliver(el, 'text:', [msg]); };
   const selectedEl = () => selected && $$(`[data-path="${CSS.escape(selected)}"]`)[0];
+  const selectedEls = () => [...selectedSet].map((p) => $$(`[data-path="${CSS.escape(p)}"]`)[0]).filter(Boolean);
+  const setSelection = (paths) => {
+    selectedSet.clear();
+    for (const p of paths) if (p) selectedSet.add(p);
+    selected = selectedSet.size ? [...selectedSet][selectedSet.size - 1] : null;
+    syncSelectionClasses();
+  };
 
   document.addEventListener('click', async event => {
     const button = event.target.closest('[data-pick], [data-extract]');
@@ -44,7 +52,7 @@
   });
 
   const syncSelectionClasses = () => {
-    $$('.wb-icon, .wb-list-row').forEach((el) => el.classList.toggle('selected', selected !== null && el.dataset.path === selected));
+    $$('.wb-icon, .wb-list-row').forEach((el) => el.classList.toggle('selected', selectedSet.has(el.dataset.path)));
   };
 
   const targetDirPath = (arg) => {
@@ -53,9 +61,12 @@
   };
 
   Object.assign(M, {
-    'select:': (_el, p) => { selected = p === 'none' ? null : dec(p); syncSelectionClasses(); },
+    'select:': (_el, p) => { setSelection(p === 'none' ? [] : [dec(p)]); },
     'prompt:': (el, p) => { el.textContent = dec(p); },
-    'open-selected:': () => { if (selected) talkDOM.send(`windows get: /api/open?path=${enc(selected)} apply: append`); },
+    'open-selected:': () => {
+      const items = [...selectedSet];
+      items.forEach((p) => talkDOM.send(`windows get: /api/open?path=${enc(p)} apply: append`));
+    },
     'info-selected:': () => { if (selected) talkDOM.send(`windows get: /api/info?path=${enc(selected)} apply: append`); },
     'open-parent:': () => {
       const p = $('.wb-window.active')?.dataset.parent;
@@ -128,37 +139,51 @@
       picker.addEventListener('cancel', () => picker.remove(), { once: true });
       picker.click();
     },
-    'fs-copy:': () => { const rp = selectedEl()?.dataset.realpath; if (rp) talkDOM.send(`status post: /api/fs/op?op=copy&path=${enc(rp)} apply: text`); },
+    'fs-copy:': async () => {
+      const rps = selectedEls().map((el) => el.dataset.realpath).filter(Boolean);
+      for (const rp of rps) await talkDOM.send(`status post: /api/fs/op?op=copy&path=${enc(rp)} apply: text`);
+    },
     'fs-rename:': async () => {
       const el = selectedEl(), rp = el?.dataset.realpath, cur = selected?.split('/').pop() || '';
       const name = rp ? await window.wbDialogs.prompt(`Rename "${cur}" to:`, cur) : '';
       if (name && name !== cur) talkDOM.send(`status post: /api/fs/op?op=rename&path=${enc(rp)}&name=${enc(name)} apply: text`);
     },
-    'fs-delete:': () => {
-      const rp = selectedEl()?.dataset.realpath;
-      if (rp) { selected = null; talkDOM.send(`status post: /api/fs/op?op=delete&path=${enc(rp)} apply: text`); }
+    'fs-delete:': async () => {
+      const rps = selectedEls().map((el) => el.dataset.realpath).filter(Boolean);
+      if (!rps.length) return;
+      setSelection([]);
+      for (const rp of rps) await talkDOM.send(`status post: /api/fs/op?op=delete&path=${enc(rp)} apply: text`);
     },
     'fs-download:': async () => {
-      const rp = selectedEl()?.dataset.realpath;
-      if (!rp) { await window.wbDialogs.alert('Select a file icon first.'); return; }
-      const url = `/api/file/download?path=${enc(rp)}`;
-      try {
-        const res = await fetch(url, { method: 'HEAD' });
-        if (!res.ok) {
-          const msg = res.status === 400 ? 'Cannot download a drawer; select a file instead.' : `Download failed (${res.status}).`;
-          await window.wbDialogs.alert(msg);
+      const els = selectedEls().filter((el) => el.dataset.realpath);
+      if (!els.length) { await window.wbDialogs.alert('Select a file icon first.'); return; }
+      let count = 0;
+      for (const el of els) {
+        const rp = el.dataset.realpath;
+        const url = `/api/file/download?path=${enc(rp)}`;
+        try {
+          const res = await fetch(url, { method: 'HEAD' });
+          if (!res.ok) {
+            if (els.length === 1) {
+              const msg = res.status === 400 ? 'Cannot download a drawer; select a file instead.' : `Download failed (${res.status}).`;
+              await window.wbDialogs.alert(msg);
+              return;
+            }
+            continue;
+          }
+        } catch (err) {
+          await window.wbDialogs.alert('Download failed: ' + (err?.message || err));
           return;
         }
-      } catch (err) {
-        await window.wbDialogs.alert('Download failed: ' + (err?.message || err));
-        return;
+        const name = (el.dataset.path || '').split('/').pop() || 'download';
+        const a = Object.assign(document.createElement('a'), { href: url, download: name, style: 'display:none' });
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        count++;
       }
-      const name = selected?.split('/').pop() || 'download';
-      const a = Object.assign(document.createElement('a'), { href: url, download: name, style: 'display:none' });
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setStatus(`Downloading ${name}...`);
+      if (!count) { await window.wbDialogs.alert('No downloadable files in selection (drawers cannot be downloaded).'); return; }
+      setStatus(count === 1 ? `Downloading ${(els[0].dataset.path || '').split('/').pop() || 'file'}...` : `Downloading ${count} files...`);
     },
     'edit-file:': (_el, id) => {
       const pre = $(`#${id} .wb-doc-view`);
@@ -272,10 +297,120 @@
     });
   };
 
+  /* ---------- Amiga Workbench Rubberband (Marquee) & Extended Multi-Selection ---------- */
+  let rb = null;
+  let rbJustDragged = false;
+
+  const rectsOverlap = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+  document.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || e.defaultPrevented) return;
+    if (e.target.closest('.wb-icon, .wb-list-row, .wb-menubar, button, input, textarea, select, a, dialog, [data-drag], [data-resize]')) return;
+
+    let scope = null;
+    let bounds = null;
+    const winBody = e.target.closest('.wb-win-body');
+    if (winBody) {
+      const win = winBody.closest('.wb-window');
+      if (!win || !win.dataset.key?.startsWith('dir:')) return;
+      const r = winBody.getBoundingClientRect();
+      // Ignore clicks on the drawer's native scrollbar gutter
+      if (e.clientX >= r.left + winBody.clientWidth || e.clientY >= r.top + winBody.clientHeight) return;
+      scope = winBody;
+      bounds = { left: r.left, top: r.top, right: r.left + winBody.clientWidth, bottom: r.top + winBody.clientHeight };
+    } else if (e.target.closest('.wb-backdrop, .wb-desktop')) {
+      scope = $('.wb-desktop');
+      const screen = $('.wb-screen');
+      if (!scope || !screen) return;
+      const r = screen.getBoundingClientRect();
+      bounds = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    } else {
+      return;
+    }
+
+    e.preventDefault();
+    rb = {
+      scope,
+      bounds,
+      startX: e.clientX,
+      startY: e.clientY,
+      additive: e.shiftKey || e.metaKey || e.ctrlKey,
+      baseSet: new Set(e.shiftKey || e.metaKey || e.ctrlKey ? selectedSet : []),
+      active: false,
+      box: null
+    };
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (!rb) return;
+    const cx = Math.max(rb.bounds.left, Math.min(rb.bounds.right, e.clientX));
+    const cy = Math.max(rb.bounds.top, Math.min(rb.bounds.bottom, e.clientY));
+    if (!rb.active) {
+      if (Math.hypot(cx - rb.startX, cy - rb.startY) < 4) return;
+      rb.active = true;
+      rb.box = Object.assign(document.createElement('div'), { className: 'wb-rubberband' });
+      document.body.appendChild(rb.box);
+      talkDOM.send('menubar wb-menu: none');
+    }
+    const rect = {
+      left: Math.min(rb.startX, cx),
+      top: Math.min(rb.startY, cy),
+      right: Math.max(rb.startX, cx),
+      bottom: Math.max(rb.startY, cy)
+    };
+    rb.box.style.left = `${rect.left}px`;
+    rb.box.style.top = `${rect.top}px`;
+    rb.box.style.width = `${rect.right - rect.left}px`;
+    rb.box.style.height = `${rect.bottom - rect.top}px`;
+
+    const next = new Set(rb.baseSet);
+    $$('.wb-icon[data-path], .wb-list-row[data-path]', rb.scope).forEach((item) => {
+      if (rectsOverlap(rect, item.getBoundingClientRect())) next.add(item.dataset.path);
+    });
+    setSelection(next);
+  });
+
+  const endRubberband = () => {
+    if (!rb) return;
+    if (rb.active) {
+      rb.box?.remove();
+      rbJustDragged = true;
+      setTimeout(() => { rbJustDragged = false; }, 0);
+      if (selectedSet.size > 0) {
+        setStatus(`Selected ${selectedSet.size} item${selectedSet.size === 1 ? '' : 's'}`);
+      }
+    }
+    rb = null;
+  };
+  document.addEventListener('mouseup', endRubberband);
+  window.addEventListener('blur', endRubberband);
+
+  // Suppress trailing backdrop/drawer click right after finishing a rubberband drag
+  document.addEventListener('click', (e) => {
+    if (rbJustDragged) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    // Shift/Ctrl/Cmd-click extends or toggles selection on icons and list rows
+    if (e.shiftKey || e.metaKey || e.ctrlKey) {
+      const item = e.target.closest('.wb-icon[data-path], .wb-list-row[data-path]');
+      if (item) {
+        e.preventDefault();
+        e.stopPropagation();
+        const p = item.dataset.path;
+        if (selectedSet.has(p)) selectedSet.delete(p);
+        else selectedSet.add(p);
+        selected = selectedSet.size ? [...selectedSet][selectedSet.size - 1] : null;
+        syncSelectionClasses();
+        return;
+      }
+    }
+  }, true);
+
   document.addEventListener('click', (e) => {
     if (e.target.matches('.wb-win-body, .wb-icon-grid')) {
-      selected = null;
-      syncSelectionClasses();
+      setSelection([]);
     }
   });
 
