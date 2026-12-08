@@ -1014,3 +1014,173 @@ input[readonly], input[type="range"] { cursor: var(--wb-arrow-cursor), default; 
   background: var(--wb-fill);
   border: 1px solid var(--wb-black);
 }
+
+/* ---------- WBOpus (Directory Opus 4 Dual-Pane File Manager) ---------- */
+.wb-opus-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 6px;
+  outline: none;
+}
+.wb-opus-panes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.wb-opus-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: 4px;
+  padding: 4px;
+  background: var(--wb-gray);
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
+  box-shadow:
+    inset 1px 1px 0 var(--wb-white),
+    inset -1px -1px 0 var(--wb-black);
+}
+.wb-opus-pane-hdr {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  background: var(--wb-gray);
+  color: var(--wb-text);
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+  cursor: var(--wb-arrow-cursor), pointer;
+  flex-shrink: 0;
+}
+.wb-opus-pane.is-source .wb-opus-pane-hdr {
+  background: var(--wb-fill);
+  color: var(--wb-fill-text);
+}
+.wb-opus-role {
+  padding: 0 4px;
+  background: var(--wb-ink);
+  color: var(--wb-fill-text);
+  flex-shrink: 0;
+}
+.wb-opus-disk {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wb-opus-pathbar {
+  flex-wrap: nowrap;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.wb-opus-drives {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.wb-opus-list {
+  flex: 1;
+  min-height: 120px;
+  max-height: none;
+}
+.wb-opus-list .wb-list-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.wb-opus-row {
+  cursor: var(--wb-arrow-cursor), pointer;
+  user-select: none;
+}
+.wb-opus-row.is-dir td:first-child {
+  color: var(--wb-term-blue);
+}
+.wb-opus-row.selected {
+  background: var(--wb-fill);
+  color: var(--wb-fill-text);
+}
+.wb-opus-row.selected.is-dir td:first-child {
+  color: var(--wb-fill-text);
+}
+.wb-opus-pane-stat {
+  flex-shrink: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wb-opus-viewer {
+  height: 180px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  background: var(--wb-gray);
+  border-top: 2px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+}
+.wb-opus-viewer[hidden] {
+  display: none;
+}
+.wb-opus-viewer-bar {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+.wb-opus-viewer-pre {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  white-space: pre;
+}
+.wb-opus-bank {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+  flex-shrink: 0;
+}
+.wb-opus-bank .wb-btn {
+  padding: 2px 4px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wb-opus-bank .wb-btn.active {
+  background: var(--wb-fill);
+  color: var(--wb-fill-text);
+  border-top-color: var(--wb-black);
+  border-left-color: var(--wb-black);
+  border-right-color: var(--wb-white);
+  border-bottom-color: var(--wb-white);
+}
+.wb-opus-status {
+  flex-shrink: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wb-opus-list::-webkit-scrollbar,
+.wb-opus-viewer-pre::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.wb-opus-list::-webkit-scrollbar-track,
+.wb-opus-viewer-pre::-webkit-scrollbar-track {
+  background: var(--wb-gray);
+}
+.wb-opus-list::-webkit-scrollbar-thumb,
+.wb-opus-viewer-pre::-webkit-scrollbar-thumb {
+  background: var(--wb-fill);
+  border: 1px solid var(--wb-black);
+}
