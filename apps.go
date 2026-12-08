@@ -13,6 +13,7 @@ import (
 func buildAppRegistry() *wbui.Registry {
 	reg := wbui.NewRegistry()
 	reg.Register(newWBCodeApp())
+	reg.Register(newWBOpusApp())
 	reg.Register(newProxyBrowserApp())
 	reg.Register(newChromiumApp())
 	reg.Register(newNixOSApp())

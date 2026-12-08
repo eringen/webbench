@@ -187,6 +187,7 @@ func newHandler(fsFile, staticDir string) http.Handler {
 	mountBrowserEndpoints(mux)
 	mountChromiumEndpoints(mux)
 	mountWBCodeEndpoints(mux)
+	mountWBOpusEndpoints(mux, fsFile)
 
 	// Live top-bar memory readout (polled by talkDOM poll: 3s) + external filesystem change detector
 	mux.HandleFunc("/api/mem", func(w http.ResponseWriter, r *http.Request) {
