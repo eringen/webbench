@@ -2,7 +2,7 @@
 
 An Amiga-inspired desktop for your browser, backed by your real macOS or Linux machine. Browse drives and folders, edit files, open an interactive fish terminal, and build desktop apps with the included Go SDK.
 
-Webbench ships as a **single executable** containing the desktop frontend, Topaz fonts, talkDOM, UI components, a statically linked Git engine (`go-git`), a pure-Go SSH manager, a statically linked host-network proxy browser (**WBBrowser**), a browser IDE (**WBCode**), and a platform-specific fish shell. No separate frontend build, CDN access, git binary, `ssh-keygen`, browser binary, or fish installation is needed to use the desktop.
+Webbench ships as a **single executable** containing the desktop frontend, Topaz fonts, talkDOM, UI components, a statically linked Git engine (`go-git`), a pure-Go SSH manager, a Directory Opus-style dual-pane file manager (**WBOpus**), a statically linked host-network proxy browser (**WBBrowser**), a browser IDE (**WBCode**), and a platform-specific fish shell. No separate frontend build, CDN access, git binary, `ssh-keygen`, browser binary, or fish installation is needed to use the desktop.
 
 ![Webbench desktop with a sample home drawer and the embedded fish terminal](docs/screenshots/desktop.png)
 
@@ -10,10 +10,11 @@ Webbench ships as a **single executable** containing the desktop frontend, Topaz
 
 ## What you can do
 
-- **Explore your machine.** Open mounted drives, your home drawer, and registered apps from the desktop, and toggle browser **fullscreen mode** from the top-right screen gadget.
+- **Explore your machine.** Open mounted drives, your home drawer, and registered apps from the desktop, select multiple icons or rows with **rubberband (marquee) drag-selection** or `Shift`/`Ctrl`/`Cmd`-click across the desktop and drawer windows, and toggle browser **fullscreen mode** from the top-right screen gadget.
 - **Work with real files.** Create, rename, duplicate, edit, **upload** (drawer **Upload** button), **download** (**Icons → Download**), and delete files and folders. **MultiView** displays text, images (`PNG`, `JPEG`, `GIF`, `WebP`, `BMP`, `ICO`, `AVIF`, `SVG` with Fit / 1:1 zoom, `BUSY` loading indicator, and `[WxH]` pixel dimensions), and binary previews; watched directories refresh when files change outside Webbench.
 - **Use a real terminal.** The embedded fish shell runs in a PTY with full-screen TUI support (`vim`, `nvim`, `htop`, `less` via alternate screen buffer, scroll regions, and automatic window resize), distinct theme-aware colors for folders/files/executables/symlinks/archives, completion, command history, and streamed output.
 - **Code in the browser (WBCode).** Open **WBCode** for a statically linked, zero-dependency browser IDE with a host-filesystem Explorer, multi-tab syntax-highlighted editor, workspace search, isolated `./wbcode/` settings, and an integrated project-local `fish` terminal.
+- **Dual-pane file manager (WBOpus).** Open **WBOpus** for an Amiga Directory Opus-style Source/Destination dual-pane file manager with toggle/pattern selection, Copy, Copy As, Move, Rename, MakeDir, Delete, Read, HexRead, GetSizes, Protect (`chmod`), `.zip`/`.tar.gz` archiving, Upload/Download, and keyboard shortcuts (`Tab`, `F5`–`F8`).
 - **Browse via host network (WBBrowser & Chromium).** Open **WBBrowser** for a 100% statically linked, zero-dependency host-network proxy browser with complete cookie, storage, settings, and anti-SSRF host isolation (`./browser/`), or open **Chromium** for a full headless Chromium instance rendered over CDP into a WebGL/2D Canvas viewport (`./chromium/`).
 - **Manage SSH keys & daemon.** Use **SSH Manager** to generate OpenSSH keys (`ed25519`, `ecdsa`, `rsa`), organize keys into groups, inspect public keys and SHA256 fingerprints, manage `authorized_keys`, and restart/activate `sshd` via `sudo`.
 - **Customize the desktop (Workbench 3.1 Prefs).** Open the **Prefs** drawer on the desktop to configure **Palette**, **WBPattern**, **Font**, **Pointer**, **ScreenMode**, **IControl**, **Time**, and **Sound** (DisplayBeep flash & retro audio tone) with live **Save / Use / Reset** controls.
@@ -33,6 +34,7 @@ Double-click the **Apps** drawer on the desktop, then double-click an app to ope
 | App | Purpose |
 | --- | --- |
 | **WBCode** | Statically linked, zero-dependency browser IDE editing the host filesystem with isolated `./wbcode/` settings and an integrated local `fish` terminal. |
+| **WBOpus** | Amiga Directory Opus-style dual-pane (SRC/DST) orthodox file manager with copy/move/rename/delete, pattern select, `GetSizes`, `Protect` (`chmod`), `Read`/`HexRead`, `.zip`/`.tar.gz` archiving, upload/download, and keyboard shortcuts. |
 | **WBBrowser** | 100% statically linked pure-Go host-network proxy browser with isolated server-side cookies (`./browser/data/cookies.json`), opaque-origin iframe sandboxing, anti-SSRF dial filtering, and separate `./browser/config/settings.json`. |
 | **Chromium** | Full headless host Chromium rendered over CDP WebSocket into a WebGL/2D Canvas viewport with project-local `./chromium/` profile and optional portable Chrome-for-Testing provisioning (`-provision-chromium`). |
 | **NixOS Config** | Detect NixOS, create/edit configurations via GUI or raw `.nix` files, manage generations, clone/pull Git config repos, and run `nixos-rebuild`. |
@@ -50,6 +52,13 @@ Double-click the **Apps** drawer on the desktop, then double-click an app to ope
 - **Host Filesystem Workspace**: Open any host folder via the shared File Browser, browse a collapsible Explorer tree, create files/folders, edit multiple files in tabs with line numbers and syntax highlighting, use Quick Open (`Ctrl/Cmd+P`), Save (`Ctrl/Cmd+S`), and run workspace-wide search.
 - **Project-Local Isolated Storage & Hot-Exit**: All settings and full workspace session state (open tabs, unsaved drafts, cursor/scroll positions, expanded folders, search query, and terminal state) live under `./wbcode/config/settings.json`, `./wbcode/data/state.json`, and `./wbcode/cache/` (relative to `-project`), never touching `~/.config/Code` or `~/.vscode`.
 - **Integrated Local Fish Terminal**: The built-in terminal pane uses Webbench's embedded, project-isolated `fish` PTY shell anchored to the active workspace directory.
+
+### WBOpus
+
+**WBOpus** is an Amiga Directory Opus 4-inspired dual-pane orthodox file manager built with Go standard library packages and zero external dependencies.
+
+- **Dual Source/Destination Panes**: Click either pane (or press `Tab`) to flip `SRC` and `DST`, jump across mounted volumes via the quick drive strip, cycle sorting (`Name`, `Size`, `Date`), toggle hidden dotfiles, swap panes, or sync `DST` to `SRC`.
+- **DOpus Selection & Command Bank**: Click rows to toggle multi-selection (`Shift+Click` for range select), use `All`, `None`, `Toggle`, or wildcard `Pattern` (`*.go`, `*.png`), and run **Copy** (`F5`), **Copy As**, **Move** (`F6`), **Rename**, **MakeDir** (`F7`), **NewFile**, **Delete** (`F8`), **Read**, **HexRead**, **GetSizes**, **Protect** (`chmod`), **Archive** (`.zip` / `.tar.gz`), **Upload**, **Download**, and **Shell** anchored at the Source directory.
 
 ### WBBrowser
 
