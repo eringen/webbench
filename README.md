@@ -45,9 +45,13 @@ Double-click the **Apps** drawer on the desktop, then double-click an app to ope
 | **SysMonitor** | View host information, live memory usage, and mounted-volume capacity. |
 | **GadTools Gallery** | Explore the shared UI components and Go SDK controls. |
 
+![Apps drawer with all 11 registered apps and both WBCode and WBOpus selected](docs/screenshots/apps-drawer.png)
+
 ### WBCode
 
 **WBCode** is a VS Code-style browser IDE statically linked directly into the `webbench` binary with zero external dependencies (no Node.js, Electron, or CDN required).
+
+![WBCode with a Go file open, its workspace tree expanded, and the integrated fish terminal below the editor](docs/screenshots/wbcode.png)
 
 - **Host Filesystem Workspace**: Open any host folder via the shared File Browser, browse a collapsible Explorer tree, create files/folders, edit multiple files in tabs with line numbers and syntax highlighting, use Quick Open (`Ctrl/Cmd+P`), Save (`Ctrl/Cmd+S`), and run workspace-wide search.
 - **Project-Local Isolated Storage & Hot-Exit**: All settings and full workspace session state (open tabs, unsaved drafts, cursor/scroll positions, expanded folders, search query, and terminal state) live under `./wbcode/config/settings.json`, `./wbcode/data/state.json`, and `./wbcode/cache/` (relative to `-project`), never touching `~/.config/Code` or `~/.vscode`.
@@ -57,12 +61,16 @@ Double-click the **Apps** drawer on the desktop, then double-click an app to ope
 
 **WBOpus** is an Amiga Directory Opus 4-inspired dual-pane orthodox file manager built with Go standard library packages and zero external dependencies.
 
+![WBOpus with SDK.md selected in the source pane and the Examples drawer open in the destination pane](docs/screenshots/wbopus.png)
+
 - **Dual Source/Destination Panes**: Click either pane (or press `Tab`) to flip `SRC` and `DST`, jump across mounted volumes via the quick drive strip, cycle sorting (`Name`, `Size`, `Date`), toggle hidden dotfiles, swap panes, or sync `DST` to `SRC`.
 - **DOpus Selection & Command Bank**: Click rows to toggle multi-selection (`Shift+Click` for range select), use `All`, `None`, `Toggle`, or wildcard `Pattern` (`*.go`, `*.png`), and run **Copy** (`F5`), **Copy As**, **Move** (`F6`), **Rename**, **MakeDir** (`F7`), **NewFile**, **Delete** (`F8`), **Read**, **HexRead**, **GetSizes**, **Protect** (`chmod`), **Archive** (`.zip` / `.tar.gz`), **Upload**, **Download**, and **Shell** anchored at the Source directory.
 
 ### WBBrowser
 
 **WBBrowser** is a 100% statically linked pure-Go host-network proxy browser compiled directly into `webbench` with zero external browser binaries or shared library dependencies. All HTTP/HTTPS traffic uses the **host computer's network** (DNS, VPN, LAN devices, and `127.0.0.1` services).
+
+![WBBrowser displaying a local documentation page with its request visible in the Proxy Traffic log](docs/screenshots/wbbrowser.png)
 
 - **Complete Cookie & Storage Isolation**: Upstream `Set-Cookie` headers are never forwarded to your local browser, and your local browser's cookies are never sent upstream. All proxied cookies live strictly in `./browser/data/cookies.json`, while pages render inside a sandboxed `<iframe>` without `allow-same-origin` (enforcing an opaque origin with isolated in-memory `localStorage`/`sessionStorage`, strict `CSP`, and `Permissions-Policy` blocking camera/mic/geolocation/USB/clipboard).
 - **Website-to-Host SSRF Isolation**: Dial-time IP validation always blocks link-local/cloud metadata (`169.254.0.0/16`, `fe80::/10`) and Webbench's own server port, and blocks loopback (`127.0.0.1`) and private LAN ranges (`10.x`, `172.16.x`, `192.168.x`) by default until explicitly enabled via **Allow Local / Private LAN Access** in Settings.
@@ -77,9 +85,13 @@ Double-click the **Apps** drawer on the desktop, then double-click an app to ope
 - **Zero-Config Discovery & Portable Provisioning**: Automatically detects system Chromium/Chrome/Brave (including Ubuntu Snap with automatic confinement fallbacks), or click **Provision** (or run `./webbench -provision-chromium`) to download portable Chrome for Testing into `./chromium/runtime/`.
 - **Isolated Profile**: Stores browser profile, session state, and cache under `./chromium/{data,cache}` (separate from both your personal Chrome profile and WBBrowser's `./browser/`), with a **Clear Data** button that wipes profile/cache while keeping the provisioned runtime.
 
+![Chromium rendering the sample workspace documentation in a WebGL viewport](docs/screenshots/chromium.png)
+
 ### SSH Manager
 
 **SSH Manager** uses pure-Go `golang.org/x/crypto/ssh` (statically linked—no `ssh-keygen` required) to manage keys and the host SSH daemon.
+
+![SSH Manager’s Create Key tab with an ed25519 key named id_ed25519_work in the work group](docs/screenshots/sshman.png)
 
 - **Keys & Public Key Inspector**: Lists keys from `~/.ssh` (`General`) and named groups under `~/.ssh/groups/<group>/`, with group filters, a **Public Key** inspector displaying the `SHA256:` fingerprint and copyable OpenSSH `.pub` key, **Authorize** (adds to `authorized_keys`), and **Delete**.
 - **Create Key**: Generates OpenSSH-format key pairs (`ed25519`, `ecdsa-256`, `ecdsa-384`, `ecdsa-521`, `rsa-4096`, `rsa-2048`) with custom name, group, comment, and optional passphrase (`0600` private key permissions).
@@ -97,9 +109,13 @@ Double-click the **Prefs** drawer on the desktop (or choose **Webbench → Prefs
 - **ScreenMode & IControl**: Toggle topbar memory readout, titlebar drag stripes, desktop backdrop, icon grid density (`Compact`, `Normal`, `Spacious`), and hidden dotfiles.
 - **Time & Sound**: Configure 24h/12h clock format, seconds, ISO date, Amiga **DisplayBeep** screen flash, and retro square-wave audio tone pitch/volume.
 
+![The eight editors in the Prefs drawer alongside the Palette editor with Classic Workbench 3.1 selected](docs/screenshots/prefs.png)
+
 ### NixOS Config
 
 **NixOS Config** automatically detects NixOS hosts via `/etc/NIXOS` and reads release metadata from `/etc/os-release`. On non-NixOS hosts, system rebuild and generation switching are disabled with a warning banner while the GUI config builder, `.nix` file editor, and embedded Git client remain available for previewing and preparing configurations.
+
+![NixOS GUI Config editor showing hostname, bootloader, networking, services, and system packages](docs/screenshots/nixos.png)
 
 - **Overview & Rebuild** displays host NixOS status, active generation, config directory mode (`flake.nix` vs `configuration.nix`), and lets you run `nixos-rebuild` (`switch`, `boot`, `test`, `dry-build`, `dry-activate`) with an optional flake target and `--upgrade`, `--impure`, or `--show-trace` flags.
 - **GUI Config** parses existing `configuration.nix` / `webbench.nix` settings and provides GadTools controls for hostname, time zone, locale, `system.stateVersion`, bootloader (`systemd-boot`, `grub`, `none`), NetworkManager, OpenSSH, firewall, Docker, PipeWire, Flakes, unfree packages, auto-upgrade, and `environment.systemPackages`, with **Save Config** and **Save & Rebuild**.
@@ -133,6 +149,8 @@ The Docker executable must be available on the Webbench process's `PATH`, and it
 
 **WBTask** is a host task manager built exclusively with Go standard library packages and `ps` (supporting both macOS BSD `ps` and Linux `ps` with automatic fallback).
 
+![WBTask showing live host resource gauges and processes matching the kworker filter](docs/screenshots/wbtask.png)
+
 - **Live Host Overview**: Auto-polls every 3 seconds to display CPU load and host RAM gauges alongside total, running, sleeping, stopped, and zombie task counts.
 - **CPU & Memory Sorting + Filtering**: One-click **Quick Sort** buttons (`CPU %`, `MEM %`, `RSS`, `PID`, `Name`) toggle descending/ascending order immediately, alongside keyword filtering (name, command, user, PID), `All Tasks` / `My Tasks` scope, and a full-height process list that resizes dynamically with the window.
 - **Process Inspector & Signals**: Click **Info** on any process to inspect its PPID, full command line, RSS, and elapsed time, and send `SIGTERM`, `SIGKILL`, `SIGSTOP`, or `SIGCONT` gated by Webbench confirmation requesters (with built-in protection against signaling PID `<= 1` or Webbench's own process).
@@ -154,6 +172,10 @@ The **GadTools Gallery** demonstrates the Go SDK's controls alongside **SysMonit
 The **Images** tab displays image sizes and removal controls.
 
 ![WBDocker Images tab showing image names, IDs, sizes, and Remove buttons](docs/screenshots/wbdocker-images.png)
+
+**Tools → Fish Config** opens the project’s fish configuration in MultiView. **Tools → Clock** opens the analog and digital clock alongside it.
+
+![MultiView displaying config.fish next to the Workbench Clock](docs/screenshots/multiview.png)
 
 The **login screen** gates access to the desktop and host operations.
 
