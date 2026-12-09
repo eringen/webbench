@@ -52,7 +52,8 @@
   });
 
   const syncSelectionClasses = () => {
-    $$('.wb-icon, .wb-list-row').forEach((el) => el.classList.toggle('selected', selectedSet.has(el.dataset.path)));
+    $$('.wb-desktop .wb-icon[data-path], .wb-window[data-key^="dir:"] .wb-icon[data-path], .wb-window[data-key^="dir:"] .wb-list-row[data-path]')
+      .forEach((el) => el.classList.toggle('selected', selectedSet.has(el.dataset.path)));
   };
 
   const targetDirPath = (arg) => {
