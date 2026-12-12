@@ -201,44 +201,21 @@ func wbOpusCopyEntry(src, dst string) error {
 	if st.IsDir() && wbOpusIsSubpath(src, dst) {
 		return fmt.Errorf("cannot copy directory %q into itself", filepath.Base(src))
 	}
-	if st.Mode()&os.ModeSymlink != 0 {
-		target, err := os.Readlink(src)
-		if err != nil {
-			return err
-		}
-		_ = os.Remove(dst)
-		return os.Symlink(target, dst)
-	}
 	if st.IsDir() {
-		if err := os.MkdirAll(dst, st.Mode().Perm()); err != nil {
-			return err
-		}
-		children, err := os.ReadDir(src)
+		realSrc, err := filepath.EvalSymlinks(src)
 		if err != nil {
 			return err
 		}
-		for _, c := range children {
-			if err := wbOpusCopyEntry(filepath.Join(src, c.Name()), filepath.Join(dst, c.Name())); err != nil {
-				return err
-			}
+		realParent, err := filepath.EvalSymlinks(filepath.Dir(dst))
+		if err != nil {
+			return err
 		}
-		return nil
+		if wbOpusIsSubpath(realSrc, filepath.Join(realParent, filepath.Base(dst))) {
+			return errors.New("cannot copy directory into itself through a symlink")
+		}
 	}
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, st.Mode().Perm())
-	if err != nil {
-		return err
-	}
-	_, cerr := io.Copy(out, in)
-	werr := out.Close()
-	if cerr != nil {
-		return cerr
-	}
-	return werr
+	// Copy never overwrites an existing destination, including a dangling link.
+	return copyRecursive(src, dst)
 }
 
 func wbOpusMoveEntry(src, dst string) error {
@@ -282,8 +259,35 @@ func wbOpusArchiveItems(items []string, dstArchive string) (int, error) {
 	return 0, errors.New("archive name must end with .zip, .tar.gz, or .tgz")
 }
 
+// Reject archives within an input directory before creating the output. Otherwise
+// walking that directory can archive the growing output into itself indefinitely.
+func validateArchiveDestination(items []string, dst string) error {
+	parent, err := filepath.EvalSymlinks(filepath.Dir(dst))
+	if err != nil {
+		return err
+	}
+	dst = filepath.Join(parent, filepath.Base(dst))
+	for _, item := range items {
+		real, err := filepath.EvalSymlinks(item)
+		if err != nil {
+			return err
+		}
+		info, err := os.Stat(real)
+		if err != nil {
+			return err
+		}
+		if real == dst || (info.IsDir() && wbOpusIsSubpath(real, dst)) {
+			return errors.New("archive destination must be outside selected inputs")
+		}
+	}
+	return nil
+}
+
 func wbOpusCreateZip(items []string, dstPath string) (int, error) {
-	f, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err := validateArchiveDestination(items, dstPath); err != nil {
+		return 0, err
+	}
+	f, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
 	if err != nil {
 		return 0, err
 	}
@@ -319,7 +323,7 @@ func wbOpusCreateZip(items []string, dstPath string) (int, error) {
 			if err != nil {
 				return err
 			}
-			src, err := os.Open(path)
+			src, err := openRegularFile(path)
 			if err != nil {
 				return err
 			}
@@ -346,7 +350,10 @@ func wbOpusCreateZip(items []string, dstPath string) (int, error) {
 }
 
 func wbOpusCreateTarGZ(items []string, dstPath string) (int, error) {
-	f, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err := validateArchiveDestination(items, dstPath); err != nil {
+		return 0, err
+	}
+	f, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
 	if err != nil {
 		return 0, err
 	}
@@ -377,7 +384,7 @@ func wbOpusCreateTarGZ(items []string, dstPath string) (int, error) {
 			if info.IsDir() {
 				return nil
 			}
-			src, err := os.Open(path)
+			src, err := openRegularFile(path)
 			if err != nil {
 				return err
 			}
@@ -418,7 +425,7 @@ func wbOpusHexPreview(path string, maxBytes int64) (string, error) {
 	if st.IsDir() {
 		return "", errors.New("cannot hex-read a directory")
 	}
-	f, err := os.Open(path)
+	f, err := openRegularFile(path)
 	if err != nil {
 		return "", err
 	}
@@ -743,8 +750,7 @@ func mountWBOpusEndpoints(mux *http.ServeMux, fsFile string) {
 			return
 		}
 		var req wbOpusOpRequest
-		if err := json.NewDecoder(io.LimitReader(r.Body, 256*1024)).Decode(&req); err != nil {
-			http.Error(w, "invalid JSON request", http.StatusBadRequest)
+		if !decodeRequestJSON(w, r, 256*1024, &req) {
 			return
 		}
 		resp, mutated, err := executeWBOpusOp(req)

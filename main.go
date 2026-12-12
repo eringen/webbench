@@ -313,7 +313,7 @@ func newHandler(fsFile, staticDir string) http.Handler {
 			return
 		}
 		st, err := os.Stat(clean)
-		if err != nil || st.IsDir() {
+		if err != nil || !st.Mode().IsRegular() {
 			http.Error(w, "image not found", http.StatusNotFound)
 			return
 		}
@@ -322,7 +322,7 @@ func newHandler(fsFile, staticDir string) http.Handler {
 			http.Error(w, "image too large (max 32 MiB)", http.StatusRequestEntityTooLarge)
 			return
 		}
-		f, err := os.Open(clean)
+		f, err := openRegularFile(clean)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return
@@ -362,11 +362,11 @@ func newHandler(fsFile, staticDir string) http.Handler {
 			http.Error(w, "file not found", http.StatusNotFound)
 			return
 		}
-		if st.IsDir() {
-			http.Error(w, "cannot download a drawer; select a file instead", http.StatusBadRequest)
+		if !st.Mode().IsRegular() {
+			http.Error(w, "select a regular file to download", http.StatusBadRequest)
 			return
 		}
-		f, err := os.Open(clean)
+		f, err := openRegularFile(clean)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusForbidden)
 			return
@@ -386,7 +386,7 @@ func newHandler(fsFile, staticDir string) http.Handler {
 			w.WriteHeader(http.StatusOK)
 			return
 		}
-		_, _ = io.Copy(w, f)
+		_, _ = io.CopyN(w, f, st.Size())
 	})
 
 	// Upload a file directly into a drawer/directory from a folder window
@@ -430,6 +430,9 @@ func newHandler(fsFile, staticDir string) http.Handler {
 			return
 		}
 		tmpPath := tmpFile.Name()
+		defer os.Remove(tmpPath)
+		defer tmpFile.Close()
+		dstPath := filepath.Join(cleanDir, rawName)
 		cleanup := func() {
 			_ = tmpFile.Close()
 			_ = os.Remove(tmpPath)
@@ -438,18 +441,26 @@ func newHandler(fsFile, staticDir string) http.Handler {
 		n, copyErr := io.Copy(tmpFile, r.Body)
 		if copyErr != nil {
 			cleanup()
-			http.Error(w, "upload failed: "+copyErr.Error(), http.StatusBadRequest)
+			writeBodyReadError(w, copyErr)
 			return
 		}
-		if err := tmpFile.Chmod(0o644); err != nil {
-			_ = err
+		mode := os.FileMode(0600)
+		if info, err := os.Lstat(dstPath); err == nil {
+			if !info.Mode().IsRegular() {
+				http.Error(w, "destination must be a regular file", http.StatusBadRequest)
+				return
+			}
+			mode = info.Mode().Perm()
+		}
+		if err := tmpFile.Chmod(mode); err != nil {
+			http.Error(w, "cannot set file permissions", http.StatusInternalServerError)
+			return
 		}
 		if err := tmpFile.Close(); err != nil {
 			_ = os.Remove(tmpPath)
 			http.Error(w, "upload close failed: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
-		dstPath := filepath.Join(cleanDir, rawName)
 		if err := os.Rename(tmpPath, dstPath); err != nil {
 			_ = os.Remove(tmpPath)
 			http.Error(w, "failed to save file: "+err.Error(), http.StatusInternalServerError)
@@ -483,7 +494,10 @@ func newHandler(fsFile, staticDir string) http.Handler {
 			return
 		}
 
-		bodyBytes, _ := io.ReadAll(io.LimitReader(r.Body, 4*1024*1024))
+		bodyBytes, ok := readRequestBody(w, r, 4*1024*1024)
+		if !ok {
+			return
+		}
 		msg, err := performFSOp(op, targetPath, name, bodyBytes)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -556,11 +570,7 @@ func performFSOp(op, targetPath, name string, body []byte) (string, error) {
 
 	case "write":
 		watchDir(filepath.Dir(targetPath))
-		mode := os.FileMode(0644)
-		if st, err := os.Stat(targetPath); err == nil {
-			mode = st.Mode().Perm()
-		}
-		if err := os.WriteFile(targetPath, body, mode); err != nil {
+		if err := writeRegularFile(targetPath, body); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("Saved %s (%d bytes)", filepath.Base(targetPath), len(body)), nil
@@ -627,7 +637,7 @@ func copyRecursive(src, dst string) error {
 		return os.Symlink(target, dst)
 	}
 	if info.IsDir() {
-		if err := os.MkdirAll(dst, info.Mode().Perm()); err != nil {
+		if err := os.Mkdir(dst, info.Mode().Perm()); err != nil {
 			return err
 		}
 		entries, err := os.ReadDir(src)
@@ -641,12 +651,12 @@ func copyRecursive(src, dst string) error {
 		}
 		return nil
 	}
-	in, err := os.Open(src)
+	in, err := openRegularFile(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, info.Mode().Perm())
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())
 	if err != nil {
 		return err
 	}
@@ -803,11 +813,7 @@ func syncFilesystemMD(destPath string) error {
 	// 4. Workbench 3.1 Prefs drawer on the desktop
 	writePrefsFilesystemDrawer(prefsRegistry, &b, "/api/prefs")
 
-	tmp := destPath + ".tmp"
-	if err := os.WriteFile(tmp, []byte(b.String()), 0644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, destPath)
+	return writeMetadataFile(destPath, []byte(b.String()), 0600)
 }
 
 func readMemoryBarLine(ownerToken string) string {
@@ -1207,7 +1213,7 @@ func readFilePreview(path string, maxBytes int64) (string, error) {
 	if info.IsDir() {
 		return "(Directory)", nil
 	}
-	f, err := os.Open(path)
+	f, err := openRegularFile(path)
 	if err != nil {
 		return "", err
 	}

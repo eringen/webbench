@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -424,7 +423,7 @@ func mountWBCodeEndpoints(mux *http.ServeMux) {
 				http.Error(w, "file exceeds 4 MiB editor limit", http.StatusBadRequest)
 				return
 			}
-			data, err := os.ReadFile(p)
+			data, err := readRegularFile(p, 4*1024*1024)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
@@ -438,20 +437,15 @@ func mountWBCodeEndpoints(mux *http.ServeMux) {
 			_, _ = w.Write(data)
 
 		case http.MethodPost:
-			body, err := io.ReadAll(io.LimitReader(r.Body, 4*1024*1024))
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
+			body, ok := readRequestBody(w, r, 4*1024*1024)
+			if !ok {
 				return
-			}
-			mode := os.FileMode(0644)
-			if st, err := os.Stat(p); err == nil {
-				mode = st.Mode().Perm()
 			}
 			if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
-			if err := os.WriteFile(p, body, mode); err != nil {
+			if err := writeRegularFile(p, body); err != nil {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
@@ -498,8 +492,7 @@ func mountWBCodeEndpoints(mux *http.ServeMux) {
 			_ = json.NewEncoder(w).Encode(loadWBCodeSettings(projectRoot))
 		case http.MethodPost:
 			var cfg wbCodeSettings
-			if err := json.NewDecoder(io.LimitReader(r.Body, 32*1024)).Decode(&cfg); err != nil {
-				http.Error(w, "invalid settings JSON", http.StatusBadRequest)
+			if !decodeRequestJSON(w, r, 32*1024, &cfg) {
 				return
 			}
 			if err := saveWBCodeSettings(projectRoot, cfg); err != nil {
@@ -525,8 +518,7 @@ func mountWBCodeEndpoints(mux *http.ServeMux) {
 			_ = json.NewEncoder(w).Encode(loadWBCodeState(projectRoot))
 		case http.MethodPost:
 			var st wbCodeState
-			if err := json.NewDecoder(io.LimitReader(r.Body, 4*1024*1024)).Decode(&st); err != nil {
-				http.Error(w, "invalid state JSON", http.StatusBadRequest)
+			if !decodeRequestJSON(w, r, 4*1024*1024, &st) {
 				return
 			}
 			if err := saveWBCodeState(projectRoot, st); err != nil {

@@ -868,8 +868,7 @@ func mountChromiumEndpoints(mux *http.ServeMux) {
 			Width     int     `json:"width"`
 			Height    int     `json:"height"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&ev); err != nil {
-			http.Error(w, "bad input JSON", http.StatusBadRequest)
+		if !decodeRequestJSON(w, r, 16*1024, &ev) {
 			return
 		}
 

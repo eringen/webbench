@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -1450,13 +1449,16 @@ func mountShellEndpoints(mux *http.ServeMux, fsFile string) {
 			http.Error(w, "authentication required", http.StatusUnauthorized)
 			return
 		}
+		data, ok := readRequestBody(w, r, 64*1024)
+		if !ok {
+			return
+		}
 		id := orDefault(r.URL.Query().Get("id"), "default")
 		sess, err := getOrStartShellSession(auth, id, "", fsFile)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusForbidden)
 			return
 		}
-		data, _ := io.ReadAll(io.LimitReader(r.Body, 64*1024))
 		if len(data) > 0 {
 			_ = sess.WriteInput(data)
 		}

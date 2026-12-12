@@ -1021,8 +1021,7 @@ func mountBrowserEndpoints(mux *http.ServeMux) {
 			})
 		case http.MethodPost:
 			var cfg browserSettings
-			if err := json.NewDecoder(io.LimitReader(r.Body, 32*1024)).Decode(&cfg); err != nil {
-				http.Error(w, "invalid settings JSON", http.StatusBadRequest)
+			if !decodeRequestJSON(w, r, 32*1024, &cfg) {
 				return
 			}
 			if err := saveBrowserSettings(projectRoot, cfg); err != nil {
