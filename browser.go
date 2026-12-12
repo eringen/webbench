@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"golang.org/x/net/html"
+	"golang.org/x/net/publicsuffix"
 
 	"webbench/pkg/wbui"
 )
@@ -90,8 +91,59 @@ var (
 	proxyTrafficLog    = map[string][]proxyTrafficEntry{} // ownerToken -> recent entries
 	webbenchListenPort int
 
+	proxyRequests     = make(chan struct{}, 16)
+	proxyTransportsMu sync.Mutex
+	proxyTransports   = map[[2]bool]*http.Transport{}
+
 	cssURLRe = regexp.MustCompile(`(?i)url\(\s*(['"]?)([^)'"]+)['"]?\s*\)`)
 )
+
+// Four policy combinations share bounded connection pools. Environment proxies
+// are deliberately disabled: they would bypass destination IP validation.
+func browserProxyTransport(cfg browserSettings) *http.Transport {
+	key := [2]bool{cfg.AllowLocalNetwork, cfg.InsecureTLS}
+	proxyTransportsMu.Lock()
+	defer proxyTransportsMu.Unlock()
+	if tr := proxyTransports[key]; tr != nil {
+		return tr
+	}
+	tr := &http.Transport{
+		DialContext:     isolatedProxyDialContext(cfg.AllowLocalNetwork),
+		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: cfg.InsecureTLS}, // explicitly opted-in LAN certificates
+		MaxIdleConns:    32, MaxIdleConnsPerHost: 4, MaxConnsPerHost: 8,
+		IdleConnTimeout: 30 * time.Second, TLSHandshakeTimeout: 10 * time.Second,
+		ResponseHeaderTimeout: 10 * time.Second, MaxResponseHeaderBytes: 64 * 1024,
+	}
+	proxyTransports[key] = tr
+	return tr
+}
+
+func applyProxySecurityHeaders(w http.ResponseWriter, allowJS bool) {
+	h := w.Header()
+	h.Set("X-Frame-Options", "SAMEORIGIN")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cache-Control", "no-store")
+	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), clipboard-read=(), clipboard-write=(), display-capture=()")
+	sandbox := "sandbox allow-forms"
+	if allowJS {
+		sandbox += " allow-scripts"
+	}
+	// A response header also protects direct/top-level navigation to the proxy.
+	// Never grant allow-same-origin: upstream pages must remain an opaque origin.
+	h.Set("Content-Security-Policy", "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; "+sandbox)
+}
+
+func readUpstreamDocument(body io.Reader, limit int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(body, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("upstream document too large")
+	}
+	return data, nil
+}
 
 func recordProxyTraffic(ownerToken string, e proxyTrafficEntry) {
 	if ownerToken == "" {
@@ -357,7 +409,7 @@ func cookieMatchesURL(c storedCookie, u *url.URL) bool {
 	if cPath == "" {
 		cPath = "/"
 	}
-	return strings.HasPrefix(reqPath, cPath)
+	return reqPath == cPath || (strings.HasPrefix(reqPath, cPath) && (strings.HasSuffix(cPath, "/") || strings.HasPrefix(strings.TrimPrefix(reqPath, cPath), "/")))
 }
 
 func cookiesForUpstreamURL(root string, u *url.URL) []*http.Cookie {
@@ -396,6 +448,15 @@ func storeUpstreamCookies(root string, u *url.URL, incoming []*http.Cookie) {
 			// Reject cross-domain cookie setting
 			continue
 		}
+		if !hostOnly {
+			suffix, _ := publicsuffix.PublicSuffix(dom)
+			if dom == suffix {
+				continue
+			}
+		}
+		if len(ic.Name)+len(ic.Value) > 4096 {
+			continue
+		}
 		cPath := ic.Path
 		if cPath == "" || !strings.HasPrefix(cPath, "/") {
 			cPath = "/"
@@ -418,6 +479,10 @@ func storeUpstreamCookies(root string, u *url.URL, incoming []*http.Cookie) {
 			filtered = append(filtered, old)
 		}
 		all = filtered
+		// Evict the oldest entry rather than allowing remote sites unbounded storage.
+		if len(all) >= 3000 {
+			all = all[len(all)-2999:]
+		}
 		if exp.IsZero() || exp.After(now) {
 			all = append(all, storedCookie{
 				Domain:   dom,
@@ -726,6 +791,7 @@ func newProxyBrowserApp() *wbui.App {
 func mountBrowserEndpoints(mux *http.ServeMux) {
 	// Isolated Host-Network Proxy endpoint: /api/proxy/<proxyToken>?u=<targetURL>
 	mux.HandleFunc("/api/proxy/", func(w http.ResponseWriter, r *http.Request) {
+		applyProxySecurityHeaders(w, false)
 		proxyTok := strings.TrimPrefix(r.URL.Path, "/api/proxy/")
 		if proxyTok == "" || strings.Contains(proxyTok, "/") {
 			http.Error(w, "invalid proxy token", http.StatusForbidden)
@@ -736,6 +802,22 @@ func mountBrowserEndpoints(mux *http.ServeMux) {
 			http.Error(w, "proxy session expired or unauthorized", http.StatusUnauthorized)
 			return
 		}
+		select {
+		case proxyRequests <- struct{}{}:
+			defer func() { <-proxyRequests }()
+		default:
+			http.Error(w, "proxy busy", http.StatusTooManyRequests)
+			return
+		}
+		owner := lookupSession(tokEntry.OwnerToken, false)
+		if owner == nil {
+			http.Error(w, "proxy session expired", http.StatusUnauthorized)
+			return
+		}
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		stopCancel := context.AfterFunc(owner.ctx, cancel)
+		defer stopCancel()
 		startTime := time.Now()
 		targetRaw := normalizeBrowserURL(r.URL.Query().Get("u"))
 		if targetRaw == "" {
@@ -749,17 +831,11 @@ func mountBrowserEndpoints(mux *http.ServeMux) {
 		}
 
 		cfg := loadBrowserSettings(projectRoot)
+		applyProxySecurityHeaders(w, cfg.AllowJS)
 		proxyPrefix := "/api/proxy/" + proxyTok
 
-		transport := &http.Transport{
-			Proxy:       http.ProxyFromEnvironment,
-			DialContext: isolatedProxyDialContext(cfg.AllowLocalNetwork),
-			TLSClientConfig: &tls.Config{
-				InsecureSkipVerify: cfg.InsecureTLS, //nolint:gosec // user-controlled LAN self-signed cert toggle in ./browser/config/settings.json
-			},
-		}
 		client := &http.Client{
-			Transport: transport,
+			Transport: browserProxyTransport(cfg),
 			Timeout:   25 * time.Second,
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				return http.ErrUseLastResponse
@@ -768,9 +844,13 @@ func mountBrowserEndpoints(mux *http.ServeMux) {
 
 		var bodyReader io.Reader
 		if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch {
-			bodyReader = io.LimitReader(r.Body, 8*1024*1024)
+			body, ok := readRequestBody(w, r, 8*1024*1024)
+			if !ok {
+				return
+			}
+			bodyReader = bytes.NewReader(body)
 		}
-		upReq, err := http.NewRequestWithContext(r.Context(), r.Method, targetURL.String(), bodyReader)
+		upReq, err := http.NewRequestWithContext(ctx, r.Method, targetURL.String(), bodyReader)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -816,7 +896,12 @@ func mountBrowserEndpoints(mux *http.ServeMux) {
 
 		// Handle redirects through the proxy
 		if loc := resp.Header.Get("Location"); loc != "" && resp.StatusCode >= 300 && resp.StatusCode < 400 {
-			next := proxyLinkFor(proxyPrefix, targetURL, loc)
+			nextURL, err := targetURL.Parse(loc)
+			if err != nil || (nextURL.Scheme != "http" && nextURL.Scheme != "https") || nextURL.User != nil {
+				http.Error(w, "invalid upstream redirect", http.StatusBadGateway)
+				return
+			}
+			next := proxyPrefix + "?u=" + url.QueryEscape(nextURL.String())
 			recordProxyTraffic(tokEntry.OwnerToken, proxyTrafficEntry{
 				Method:      r.Method,
 				URL:         targetURL.String(),
@@ -831,14 +916,6 @@ func mountBrowserEndpoints(mux *http.ServeMux) {
 			return
 		}
 
-		// Set isolated framing headers (never leak Set-Cookie, strip X-Frame-Options/CSP, block hardware & direct network egress)
-		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), clipboard-read=(), clipboard-write=(), display-capture=()")
-		w.Header().Set("Content-Security-Policy", "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'")
-
 		ct := resp.Header.Get("Content-Type")
 		if ct != "" {
 			w.Header().Set("Content-Type", ct)
@@ -846,7 +923,11 @@ func mountBrowserEndpoints(mux *http.ServeMux) {
 
 		lowerCT := strings.ToLower(ct)
 		if strings.Contains(lowerCT, "text/html") {
-			raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8*1024*1024))
+			raw, err := readUpstreamDocument(resp.Body, 8*1024*1024)
+			if err != nil {
+				http.Error(w, "incomplete or oversized upstream HTML", http.StatusBadGateway)
+				return
+			}
 			rewritten := rewriteHTMLDocument(raw, proxyPrefix, targetURL, cfg)
 			if r.Method == http.MethodGet {
 				st := loadBrowserState(projectRoot)
@@ -868,7 +949,11 @@ func mountBrowserEndpoints(mux *http.ServeMux) {
 			return
 		}
 		if strings.Contains(lowerCT, "text/css") {
-			raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
+			raw, err := readUpstreamDocument(resp.Body, 4*1024*1024)
+			if err != nil {
+				http.Error(w, "incomplete or oversized upstream CSS", http.StatusBadGateway)
+				return
+			}
 			rewritten := []byte(rewriteCSS(string(raw), proxyPrefix, targetURL))
 			recordProxyTraffic(tokEntry.OwnerToken, proxyTrafficEntry{
 				Method:      r.Method,
