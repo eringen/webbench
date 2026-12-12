@@ -102,6 +102,17 @@ func main() {
 		log.Fatalf("security config error: %v", err)
 	}
 
+	// Check before creating directories, downloading runtimes or running tools.
+	// Provision-only commands do not start a listener but still enforce UID policy.
+	startupAddr := *addr
+	if *provisionOnly || *provisionChromium {
+		startupAddr = "127.0.0.1:0"
+	}
+	tlsEnabled := *useHTTPS || (*tlsCert != "" && *tlsKey != "")
+	if err := validateStartupSecurity(startupAddr, tlsEnabled); err != nil {
+		log.Fatalf("security check failed: %v", err)
+	}
+
 	if *provisionChromium {
 		bin, ver, err := provisionPortableChromium(projectRoot, func(pct int, stage string) {
 			fmt.Printf("[%3d%%] %s\n", pct, stage)
@@ -122,10 +133,6 @@ func main() {
 		return
 	}
 
-	tlsEnabled := *useHTTPS || (*tlsCert != "" && *tlsKey != "")
-	if err := validateStartupSecurity(*addr, tlsEnabled); err != nil {
-		log.Fatalf("security check failed: %v", err)
-	}
 	if _, portStr, err := net.SplitHostPort(*addr); err == nil {
 		webbenchListenPort, _ = strconv.Atoi(portStr)
 	}
@@ -147,6 +154,9 @@ func main() {
 		Addr:              *addr,
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       2 * time.Minute,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    32 * 1024,
 	}
 
 	if *useHTTPS || (*tlsCert != "" && *tlsKey != "") {

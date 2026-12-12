@@ -42,6 +42,7 @@ const (
 	rateLimitWindow    = 1 * time.Minute
 	maxRateBuckets     = 4096
 	maxConcurrentAuths = 2
+	maxAuthSessions    = 128
 )
 
 type authCtxKey struct{}
@@ -398,10 +399,15 @@ func createAuthSession(u *user.User) (*AuthSession, error) {
 		ctx:       ctx,
 		cancel:    cancel,
 	}
+	reapExpiredSessions(now)
 	authMu.Lock()
+	if len(authSessions) >= maxAuthSessions {
+		authMu.Unlock()
+		cancel()
+		return nil, fmt.Errorf("too many active sessions; log out an existing session")
+	}
 	authSessions[sess.Token] = sess
 	authMu.Unlock()
-	reapExpiredSessions(now)
 	return sess, nil
 }
 
@@ -414,22 +420,21 @@ func lookupSession(token string, touchIdle bool) *AuthSession {
 	var found *AuthSession
 
 	authMu.Lock()
-	for k, s := range authSessions {
-		if subtle.ConstantTimeCompare([]byte(k), []byte(token)) == 1 {
-			if now.After(s.ExpiresAt) || now.Sub(s.CreatedAt) > sessionMaxTTL {
-				delete(authSessions, k)
-				if s.cancel != nil {
-					s.cancel()
-				}
-				expiredTok = k
-			} else {
-				if touchIdle {
-					s.ExpiresAt = now.Add(sessionIdleTTL)
-				}
-				cp := *s
-				found = &cp
+	// Tokens contain 256 random bits; direct lookup avoids a linear scan under
+	// the shared lock. CSRF comparisons remain constant-time.
+	if s := authSessions[token]; s != nil {
+		if now.After(s.ExpiresAt) || now.Sub(s.CreatedAt) > sessionMaxTTL {
+			delete(authSessions, token)
+			if s.cancel != nil {
+				s.cancel()
 			}
-			break
+			expiredTok = token
+		} else {
+			if touchIdle {
+				s.ExpiresAt = now.Add(sessionIdleTTL)
+			}
+			cp := *s
+			found = &cp
 		}
 	}
 	authMu.Unlock()
@@ -516,43 +521,35 @@ func reserveAuthAttempt(ip, username string) bool {
 
 	checkBucket := func(m map[string]*failBucket, key string) bool {
 		if key == "" {
-			return true
+			return false
 		}
-		if b, ok := m[key]; ok {
-			if now.Sub(b.windowStart) > rateLimitWindow {
-				delete(m, key)
-			} else if b.count >= maxFailedAttempts {
-				return false
+		if b := m[key]; b != nil {
+			if now.Sub(b.windowStart) < rateLimitWindow {
+				return b.count < maxFailedAttempts
 			}
-		}
-		return true
-	}
-
-	if !checkBucket(ipFailBuckets, ip) || !checkBucket(usrFailBuckets, acctKey) {
-		return false
-	}
-
-	incBucket := func(m map[string]*failBucket, key string) {
-		if key == "" {
-			return
+			delete(m, key)
 		}
 		if len(m) >= maxRateBuckets {
-			for k, v := range m {
-				if now.Sub(v.windowStart) > rateLimitWindow {
+			for k, b := range m {
+				if now.Sub(b.windowStart) >= rateLimitWindow {
 					delete(m, k)
 				}
 			}
-			if len(m) >= maxRateBuckets {
-				return
-			}
 		}
-		if b, ok := m[key]; ok {
+		return len(m) < maxRateBuckets
+	}
+	// Admission succeeds only when BOTH counters can be recorded. Existing
+	// buckets still increment at capacity; new identities fail closed.
+	if !checkBucket(ipFailBuckets, ip) || !checkBucket(usrFailBuckets, acctKey) {
+		return false
+	}
+	incBucket := func(m map[string]*failBucket, key string) {
+		if b := m[key]; b != nil {
 			b.count++
 		} else {
 			m[key] = &failBucket{count: 1, windowStart: now}
 		}
 	}
-
 	incBucket(ipFailBuckets, ip)
 	incBucket(usrFailBuckets, acctKey)
 	return true
@@ -586,7 +583,7 @@ func isAllowedTransport(r *http.Request) bool {
 		return true
 	}
 	peer := remotePeerIP(r)
-	return peer != nil && peer.IsLoopback()
+	return peer != nil && peer.IsLoopback() && !isTrustedProxyIP(peer)
 }
 
 // checkCompleteOrigin enforces Finding 3: state-mutating requests must be POST and
@@ -603,7 +600,7 @@ func checkCompleteOrigin(r *http.Request) bool {
 		return false
 	}
 	u, err := url.Parse(orig)
-	if err != nil || u.Scheme == "" || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") {
+	if err != nil || u.Scheme == "" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 		return false
 	}
 	wantScheme := "http"
@@ -647,7 +644,7 @@ func applySecurityHeaders(w http.ResponseWriter) {
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
-	h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
+	h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 }
 
 func isPublicLoginAsset(path string) bool {
@@ -676,12 +673,16 @@ func mountAuthEndpoints(mux *http.ServeMux, fsFile string) {
 			http.Error(w, "HTTPS required for remote access", http.StatusForbidden)
 			return
 		}
+		r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
+		if err := r.ParseForm(); err != nil {
+			writeBodyReadError(w, err)
+			return
+		}
 		if !checkCompleteOrigin(r) || !verifyPreLoginCSRF(r) {
 			http.Error(w, "invalid origin or CSRF token", http.StatusForbidden)
 			return
 		}
 
-		_ = r.ParseForm()
 		username := strings.TrimSpace(r.FormValue("username"))
 		password := r.FormValue("password")
 		ip := clientIP(r)
@@ -698,7 +699,7 @@ func mountAuthEndpoints(mux *http.ServeMux, fsFile string) {
 		select {
 		case authVerifySem <- struct{}{}:
 			defer func() { <-authVerifySem }()
-		case <-time.After(2 * time.Second):
+		default:
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusTooManyRequests)
 			_, _ = w.Write([]byte(wbui.AlertBanner("Authentication busy. Please retry.").Render()))
@@ -720,7 +721,7 @@ func mountAuthEndpoints(mux *http.ServeMux, fsFile string) {
 		refundAuthAttemptOnSuccess(ip, username)
 		sess, err := createAuthSession(sysUser)
 		if err != nil {
-			http.Error(w, "session error", http.StatusInternalServerError)
+			http.Error(w, "session error", http.StatusServiceUnavailable)
 			return
 		}
 
@@ -777,9 +778,17 @@ func mountAuthEndpoints(mux *http.ServeMux, fsFile string) {
 	})
 }
 
+func isHexToken(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	_, err := hex.DecodeString(value)
+	return err == nil
+}
+
 func serveLoginPageWithCSRF(w http.ResponseWriter, r *http.Request, loginTemplate []byte) {
 	csrf := ""
-	if c, err := r.Cookie(loginCSRFCookieName); err == nil && len(c.Value) == 64 {
+	if c, err := r.Cookie(loginCSRFCookieName); err == nil && isHexToken(c.Value) {
 		csrf = c.Value
 	} else {
 		csrf, _ = randomHexToken(32)
