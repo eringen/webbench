@@ -982,6 +982,15 @@ func getOrStartShellSession(auth *AuthSession, id, initialDir, fsFile string) (*
 		return nil, fmt.Errorf("session UID mismatch")
 	}
 
+	if len(id) > 128 {
+		return nil, fmt.Errorf("terminal id too long")
+	}
+	select {
+	case <-auth.Done():
+		return nil, fmt.Errorf("session expired")
+	default:
+	}
+
 	key := ptySessionKey(auth.Token, id)
 	ptySessionsMu.Lock()
 	defer ptySessionsMu.Unlock()
@@ -992,6 +1001,16 @@ func getOrStartShellSession(auth *AuthSession, id, initialDir, fsFile string) (*
 		}
 		return s, nil
 	}
+	owned := 0
+	for _, session := range ptySessions {
+		if session.OwnerToken == auth.Token {
+			owned++
+		}
+	}
+	if owned >= 8 || len(ptySessions) >= 64 {
+		return nil, fmt.Errorf("terminal limit reached; close an existing terminal")
+	}
+
 	if initialDir == "" || !fileExists(initialDir) {
 		if auth.HomeDir != "" && fileExists(auth.HomeDir) {
 			initialDir = auth.HomeDir
@@ -1011,6 +1030,12 @@ func getOrStartShellSession(auth *AuthSession, id, initialDir, fsFile string) (*
 	}
 	if err := s.spawn(); err != nil {
 		return nil, err
+	}
+	select {
+	case <-auth.Done():
+		s.kill()
+		return nil, fmt.Errorf("session expired")
+	default:
 	}
 	ptySessions[key] = s
 	return s, nil
@@ -1397,6 +1422,7 @@ func mountShellEndpoints(mux *http.ServeMux, fsFile string) {
 			if !isSessionValid(auth.Token) {
 				return fmt.Errorf("session expired")
 			}
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(10 * time.Second))
 			data, _ := json.Marshal(sess.snapshot())
 			_, err := fmt.Fprintf(w, "data: %s\n\n", data)
 			if err == nil {

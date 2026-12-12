@@ -848,7 +848,7 @@ func authGateMiddleware(inner http.Handler, loginTemplate []byte, desktopIndex [
 		}
 
 		// Background polling (/api/mem) does not extend idle expiry so abandoned sessions expire cleanly.
-		touchIdle := p != "/api/mem" && p != "/api/shell/stream"
+		touchIdle := p != "/api/mem" && p != "/api/shell/stream" && p != "/api/chromium/stream" && p != "/api/browser/traffic"
 		sess := currentSession(r, touchIdle)
 		if sess == nil {
 			if (p == "/" || p == "/index.html") && (r.Method == http.MethodGet || r.Method == http.MethodHead) {

@@ -168,7 +168,13 @@ func (c *cdpClient) Call(ctx context.Context, method string, params any) (json.R
 	c.pending[id] = ch
 	c.pendingMu.Unlock()
 
+	defer func() { c.pendingMu.Lock(); delete(c.pending, id); c.pendingMu.Unlock() }()
 	c.writeMu.Lock()
+	deadline := time.Now().Add(3 * time.Second)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	_ = c.conn.SetWriteDeadline(deadline)
 	werr := websocket.Message.Send(c.conn, string(payload))
 	c.writeMu.Unlock()
 	if werr != nil {
@@ -240,32 +246,6 @@ func pickFreeLoopbackPort() (int, error) {
 	port := ln.Addr().(*net.TCPAddr).Port
 	_ = ln.Close()
 	return port, nil
-}
-
-// reapProfileOwner terminates any stale Chromium process still holding SingletonLock.
-func reapProfileOwner(profileDir string) {
-	lockPath := filepath.Join(profileDir, "SingletonLock")
-	target, err := os.Readlink(lockPath)
-	if err != nil {
-		return
-	}
-	if idx := strings.LastIndex(target, "-"); idx >= 0 {
-		if pid, err := strconv.Atoi(target[idx+1:]); err == nil && pid > 1 && pid != os.Getpid() {
-			if cmdline, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid)); err == nil {
-				low := strings.ToLower(string(cmdline))
-				if strings.Contains(low, "chrom") {
-					_ = syscall.Kill(-pid, syscall.SIGTERM)
-					_ = syscall.Kill(pid, syscall.SIGTERM)
-					time.Sleep(250 * time.Millisecond)
-					_ = syscall.Kill(-pid, syscall.SIGKILL)
-					_ = syscall.Kill(pid, syscall.SIGKILL)
-				}
-			}
-		}
-	}
-	for _, f := range []string{"SingletonLock", "SingletonCookie", "SingletonSocket"} {
-		_ = os.Remove(filepath.Join(profileDir, f))
-	}
 }
 
 type limitedBuffer struct {
@@ -374,9 +354,14 @@ func waitForCDPTarget(port int, exitCh <-chan error, stderrBuf *limitedBuffer) (
 }
 
 func launchChromiumAttempt(bin string, port, width, height int, profileDir, cacheDir string) (*exec.Cmd, string, error) {
+	if os.Geteuid() == 0 {
+		return nil, "", errors.New("Chromium requires a non-root account and its OS sandbox")
+	}
+	if profileDir == "" {
+		return nil, "", errors.New("dedicated Chromium profile required")
+	}
 	if profileDir != "" {
 		_ = os.MkdirAll(profileDir, 0o700)
-		reapProfileOwner(profileDir)
 	}
 	if cacheDir != "" {
 		_ = os.MkdirAll(cacheDir, 0o700)
@@ -386,7 +371,7 @@ func launchChromiumAttempt(bin string, port, width, height int, profileDir, cach
 		"--headless=new",
 		"--remote-debugging-address=127.0.0.1",
 		fmt.Sprintf("--remote-debugging-port=%d", port),
-		"--remote-allow-origins=*",
+		"--remote-allow-origins=http://127.0.0.1",
 		"--disable-gpu",
 		"--disable-dev-shm-usage",
 		"--no-first-run",
@@ -400,9 +385,6 @@ func launchChromiumAttempt(bin string, port, width, height int, profileDir, cach
 	}
 	if cacheDir != "" {
 		args = append(args, "--disk-cache-dir="+cacheDir)
-	}
-	if os.Geteuid() == 0 {
-		args = append(args, "--no-sandbox", "--disable-setuid-sandbox")
 	}
 	args = append(args, "about:blank")
 
@@ -453,8 +435,6 @@ func launchChromiumWithFallbacks(bin string, paths chromiumPaths, width, height 
 				cache:   filepath.Join(snapCommon, "cache"),
 			})
 		}
-		// Final fallback for strict Snap confinement: let Snap use its own default profile
-		attempts = append(attempts, attempt{profile: "", cache: ""})
 	}
 
 	var lastErr error
@@ -476,6 +456,66 @@ func launchChromiumWithFallbacks(bin string, paths chromiumPaths, width, height 
 	return nil, "", lastErr
 }
 
+func boundedChromiumViewport(width, height int) (int, int) {
+	if width < 320 {
+		width = 960
+	}
+	if height < 240 {
+		height = 560
+	}
+	return min(width, 2560), min(height, 1600)
+}
+
+var chromiumStartGate = make(chan struct{}, 1)
+var startChromiumSession = newChromiumSession
+
+// The persistent Chromium profile has a single owner. Concurrent windows must
+// not replace one another's processes or fall back to the user's normal profile.
+func getOrStartChromiumSession(auth *AuthSession, id, initialURL string, width, height int) (*chromiumSession, error) {
+	if auth == nil || auth.UID != strconv.Itoa(os.Geteuid()) || id == "" || len(id) > 128 {
+		return nil, errors.New("invalid Chromium session")
+	}
+	select {
+	case <-auth.Done():
+		return nil, errors.New("session expired")
+	default:
+	}
+	select {
+	case chromiumStartGate <- struct{}{}:
+		defer func() { <-chromiumStartGate }()
+	default:
+		return nil, errors.New("Chromium is starting; retry shortly")
+	}
+	chromiumMu.Lock()
+	existing := chromiumSessions[id]
+	count := len(chromiumSessions)
+	chromiumMu.Unlock()
+	if existing != nil {
+		if existing.OwnerToken != auth.Token {
+			return nil, errors.New("forbidden Chromium ownership")
+		}
+		return existing, nil
+	}
+	if count > 0 {
+		return nil, errors.New("close the existing Chromium window before opening another")
+	}
+	sess, err := startChromiumSession(id, auth.Token, auth.UID, initialURL, width, height)
+	if err != nil {
+		return nil, err
+	}
+	chromiumMu.Lock()
+	select {
+	case <-auth.Done():
+		chromiumMu.Unlock()
+		sess.Close()
+		return nil, errors.New("session expired")
+	default:
+		chromiumSessions[id] = sess
+	}
+	chromiumMu.Unlock()
+	return sess, nil
+}
+
 func newChromiumSession(id, ownerToken, ownerUID, initialURL string, width, height int) (*chromiumSession, error) {
 	if width < 320 {
 		width = 960
@@ -483,6 +523,7 @@ func newChromiumSession(id, ownerToken, ownerUID, initialURL string, width, heig
 	if height < 240 {
 		height = 560
 	}
+	width, height = boundedChromiumViewport(width, height)
 	bin := findChromiumBinary(projectRoot)
 	if bin == "" {
 		return nil, errors.New("no Chromium binary found; click 'Provision Chromium' or install system chromium")
@@ -789,34 +830,31 @@ func mountChromiumEndpoints(mux *http.ServeMux) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Connection", "keep-alive")
 
-		sendSSE := func(ev, data string) {
-			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev, strings.ReplaceAll(data, "\n", " "))
-			flusher.Flush()
+		sendSSE := func(ev, data string) error {
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(10 * time.Second))
+			_, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev, strings.ReplaceAll(data, "\n", " "))
+			if err == nil {
+				flusher.Flush()
+			}
+			return err
 		}
 
-		sess := getChromiumSession(id)
-		if sess != nil && sess.OwnerToken != auth.Token {
-			http.Error(w, "forbidden", http.StatusForbidden)
+		sess, err := getOrStartChromiumSession(auth, id, initURL, width, height)
+		if err != nil {
+			sendSSE("error", err.Error())
 			return
-		}
-		if sess == nil {
-			var err error
-			sess, err = newChromiumSession(id, auth.Token, auth.UID, initURL, width, height)
-			if err != nil {
-				sendSSE("error", err.Error())
-				return
-			}
-			chromiumMu.Lock()
-			chromiumSessions[id] = sess
-			chromiumMu.Unlock()
 		}
 
 		ch, lastFrame := sess.subscribe()
 		defer sess.unsubscribe(ch)
 
-		sendSSE("status", "Connected to headless Chromium")
+		if err := sendSSE("status", "Connected to headless Chromium"); err != nil {
+			return
+		}
 		if lastFrame != "" {
-			sendSSE("frame", lastFrame)
+			if err := sendSSE("frame", lastFrame); err != nil {
+				return
+			}
 		}
 
 		keepalive := time.NewTicker(20 * time.Second)
@@ -825,11 +863,21 @@ func mountChromiumEndpoints(mux *http.ServeMux) {
 			select {
 			case <-r.Context().Done():
 				return
+			case <-auth.Done():
+				return
+			case <-sess.CDP.done:
+				return
 			case <-keepalive.C:
-				_, _ = fmt.Fprint(w, ": ping\n\n")
-				flusher.Flush()
+				if !isSessionValid(auth.Token) {
+					return
+				}
+				if err := sendSSE("ping", ""); err != nil {
+					return
+				}
 			case ev := <-ch:
-				sendSSE(ev.Event, ev.Data)
+				if err := sendSSE(ev.Event, ev.Data); err != nil {
+					return
+				}
 			}
 		}
 	})
@@ -908,6 +956,7 @@ func mountChromiumEndpoints(mux *http.ServeMux) {
 			}
 			_, _ = sess.CDP.Call(ctx, "Input.dispatchKeyEvent", params)
 		case "resize":
+			ev.Width, ev.Height = boundedChromiumViewport(ev.Width, ev.Height)
 			if ev.Width >= 320 && ev.Height >= 240 {
 				sess.mu.Lock()
 				sess.Width = ev.Width
@@ -938,6 +987,25 @@ func mountChromiumEndpoints(mux *http.ServeMux) {
 		op := strings.TrimSpace(r.URL.Query().Get("op"))
 
 		if op == "clear-data" {
+			select {
+			case chromiumStartGate <- struct{}{}:
+				defer func() { <-chromiumStartGate }()
+			default:
+				http.Error(w, "Chromium busy", http.StatusConflict)
+				return
+			}
+			chromiumMu.Lock()
+			foreign := false
+			for _, s := range chromiumSessions {
+				if s.OwnerToken != auth.Token {
+					foreign = true
+				}
+			}
+			chromiumMu.Unlock()
+			if foreign {
+				http.Error(w, "Chromium profile is in use by another session", http.StatusConflict)
+				return
+			}
 			closeChromiumSessionsForOwner(auth.Token)
 			if err := clearChromiumDataAndCache(projectRoot); err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
