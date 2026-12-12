@@ -195,6 +195,10 @@ func isBlockedUpstreamIP(ip net.IP, port int, allowLocalNet bool) (bool, string)
 	if ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
 		return true, "link-local / metadata IP blocked"
 	}
+	// These metadata endpoints are not link-local (Alibaba ECS and EC2 IPv6).
+	if ip.Equal(net.ParseIP("100.100.100.200")) || ip.Equal(net.ParseIP("fd00:ec2::254")) {
+		return true, "cloud metadata IP blocked"
+	}
 	// Always block Webbench's own loopback listener port even when LAN browsing is enabled
 	if ip.IsLoopback() && webbenchListenPort > 0 && port == webbenchListenPort {
 		return true, "access to Webbench server itself is blocked"
@@ -203,7 +207,9 @@ func isBlockedUpstreamIP(ip net.IP, port int, allowLocalNet bool) (bool, string)
 		if ip.IsLoopback() {
 			return true, "loopback access blocked (enable 'Allow Local/LAN Network' in WBBrowser Settings if needed)"
 		}
-		if ip.IsPrivate() {
+		v4 := ip.To4()
+		sharedAddress := v4 != nil && v4[0] == 100 && v4[1]&0xc0 == 64
+		if ip.IsPrivate() || sharedAddress {
 			return true, "private LAN access blocked (enable 'Allow Local/LAN Network' in WBBrowser Settings if needed)"
 		}
 	}

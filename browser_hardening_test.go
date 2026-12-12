@@ -188,6 +188,21 @@ func TestProxyBlocksLANBeforeConnecting(t *testing.T) {
 	}
 }
 
+func TestProxyNonLinkLocalMetadataAndSharedAddresses(t *testing.T) {
+	for _, allowLAN := range []bool{false, true} {
+		for _, addr := range []string{"100.100.100.200", "::ffff:100.100.100.200", "fd00:ec2::254"} {
+			if blocked, _ := isBlockedUpstreamIP(net.ParseIP(addr), 80, allowLAN); !blocked {
+				t.Errorf("metadata %s allowed with LAN=%v", addr, allowLAN)
+			}
+		}
+		for _, addr := range []string{"100.64.0.1", "100.127.255.254"} {
+			if blocked, _ := isBlockedUpstreamIP(net.ParseIP(addr), 80, allowLAN); blocked == allowLAN {
+				t.Errorf("shared address %s did not respect LAN setting", addr)
+			}
+		}
+	}
+}
+
 func TestProxyDoesNotCompleteTruncatedStreams(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/octet-stream")
