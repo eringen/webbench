@@ -72,8 +72,8 @@ Double-click the **Apps** drawer on the desktop, then double-click an app to ope
 
 ![WBBrowser displaying a local documentation page with its request visible in the Proxy Traffic log](docs/screenshots/wbbrowser.png)
 
-- **Complete Cookie & Storage Isolation**: Upstream `Set-Cookie` headers are never forwarded to your local browser, and your local browser's cookies are never sent upstream. All proxied cookies live strictly in `./browser/data/cookies.json`, while pages render inside a sandboxed `<iframe>` without `allow-same-origin` (enforcing an opaque origin with isolated in-memory `localStorage`/`sessionStorage`, strict `CSP`, and `Permissions-Policy` blocking camera/mic/geolocation/USB/clipboard).
-- **Website-to-Host SSRF Isolation**: Dial-time IP validation always blocks link-local/cloud metadata (`169.254.0.0/16`, `fe80::/10`) and Webbench's own server port, and blocks loopback (`127.0.0.1`) and private LAN ranges (`10.x`, `172.16.x`, `192.168.x`) by default until explicitly enabled via **Allow Local / Private LAN Access** in Settings.
+- **Upstream Cookie & Storage Separation**: Upstream `Set-Cookie` headers are never forwarded to your local browser, and your local browser's cookies are never sent upstream. All proxied cookies live strictly in `./browser/data/cookies.json`, while pages render inside a sandboxed `<iframe>` without `allow-same-origin` (enforcing an opaque origin with isolated in-memory `localStorage`/`sessionStorage`, response-header `CSP` sandboxing, and `Permissions-Policy` blocking camera/mic/geolocation/USB/clipboard).
+- **Website-to-Host SSRF Isolation**: Dial-time IP validation blocks link-local addresses (`169.254.0.0/16`, `fe80::/10`), known Alibaba/EC2 metadata endpoints, and Webbench's own server port on loopback. It also blocks loopback (`127.0.0.1`), shared-address space (`100.64.0.0/10`), and private LAN ranges (`10.x`, `172.16.x`, `192.168.x`) by default until explicitly enabled via **Allow Local / Private LAN Access** in Settings.
 - **Separate Settings (`./browser/config/settings.json`)**: Configure Homepage, User-Agent, JavaScript toggle, Image loading toggle, **Allow Local / Private LAN Access**, and **Allow Self-Signed TLS** (for LAN routers, Proxmox, NAS, etc.) independently from your browser.
 - **Built-in Developer Tools & Proxy Traffic Watcher**: Toggle **DevTools** or **Proxy Log** in the toolbar to open an Amiga-styled docked inspector with **Console** (live log/error capture + JS evaluator inside the sandboxed page), **Network** (`fetch`/`XHR` traffic monitor), **Proxy Traffic** (live auto-polling server-side proxy watch showing every upstream request, redirect, MIME type, byte size, latency, cookies sent/set, and SSRF/network errors with live filter & Pause/Resume), **Elements** (DOM snapshot & counts), and **Storage** (isolated server-side cookies + in-memory `localStorage`/`sessionStorage`).
 - **Session State & Clear Data**: Remembers the last visited URL in `./browser/data/state.json` and provides a **Clear Data** button to wipe isolated cookies, history, and `./browser/cache/`.
@@ -83,7 +83,7 @@ Double-click the **Apps** drawer on the desktop, then double-click an app to ope
 **Chromium** runs a full headless Chromium instance on the host machine and streams frames over Chrome DevTools Protocol (CDP) into a WebGL (with 2D Canvas fallback) viewport inside Webbench:
 
 - **Zero-Config Discovery & Portable Provisioning**: Automatically detects system Chromium/Chrome/Brave (including Ubuntu Snap with automatic confinement fallbacks), or click **Provision** (or run `./webbench -provision-chromium`) to download portable Chrome for Testing into `./chromium/runtime/`.
-- **Isolated Profile**: Stores browser profile, session state, and cache under `./chromium/{data,cache}` (separate from both your personal Chrome profile and WBBrowser's `./browser/`), with a **Clear Data** button that wipes profile/cache while keeping the provisioned runtime.
+- **Isolated Profile**: Uses one active Chromium window with a dedicated profile, session state, and cache under `./chromium/{data,cache}` (separate from both your personal Chrome profile and WBBrowser's `./browser/`), with a **Clear Data** button that wipes profile/cache while keeping the provisioned runtime.
 
 ![Chromium rendering the sample workspace documentation in a WebGL viewport](docs/screenshots/chromium.png)
 
@@ -187,7 +187,7 @@ Screenshots were captured from the running application using a temporary local p
 
 Download the executable for your OS and architecture from [GitHub Releases](https://github.com/eringen/webbench/releases). Linux and macOS builds are available for `amd64` (Intel/AMD) and `arm64` (ARM/Apple Silicon). Rename the downloaded executable to `webbench`, then run `chmod +x ./webbench` and `./webbench`. Each release includes `checksums.txt` with SHA-256 hashes.
 
-Build from the repository using Go 1.24 or later:
+Build from the repository using Go 1.27.5 or later:
 
 ```sh
 make build
@@ -282,7 +282,7 @@ For remote use, supply a certificate trusted by your clients:
 
 For local TLS testing, `./webbench -https -addr 127.0.0.1:8443` generates an in-memory self-signed certificate. Browsers will not trust it automatically, and it changes when the process restarts.
 
-When using a reverse proxy, keep the backend on loopback or a restricted network, configure only the actual proxy addresses in `-trusted-proxies`, and have the proxy enforce HTTPS and overwrite forwarded headers. The current backend's loopback exception also accepts HTTP forwarded by a local proxy, so HTTPS enforcement at that proxy is necessary.
+When using a reverse proxy, keep the backend on loopback or a restricted network, configure only the actual proxy addresses in `-trusted-proxies`, and have the proxy enforce HTTPS and overwrite forwarded headers. Requests from a configured proxy must report `X-Forwarded-Proto: https`, including proxies on loopback. Direct loopback HTTP remains available when that peer is not configured as a proxy.
 
 ## Authentication and security model
 
@@ -293,14 +293,14 @@ The authentication layer includes:
 - Random 256-bit session tokens and HttpOnly, SameSite=Strict cookies; Secure cookies for recognized HTTPS requests.
 - Session-bound CSRF tokens and full origin checks for authenticated mutations.
 - Per-session terminal, WBBrowser proxy token, and Chromium ownership with logout/expiry revocation.
-- Dial-time anti-SSRF IP filtering and opaque-origin iframe sandboxing for WBBrowser proxied websites.
+- Dial-time anti-SSRF IP filtering and opaque-origin iframe plus response-header CSP sandboxing for WBBrowser, including direct navigation to proxy URLs. Proxy connections ignore environment proxy variables so destination checks cannot be bypassed.
 - A minimal shell environment that avoids inheriting arbitrary server environment variables.
-- Per-IP and per-account login attempt counters, plus a cap on concurrent credential checks.
-- A 12-hour idle session timeout and a 24-hour maximum lifetime. Memory polling and terminal streams do not refresh idle expiry.
+- Five login attempts per minute per IP/account, fail-closed counter capacity, two concurrent credential checks, and at most 128 active sessions.
+- A 12-hour idle session timeout and a 24-hour maximum lifetime. Memory/traffic polling and terminal/Chromium streams do not refresh idle expiry.
 
 The login page and its assets are public; the desktop and operational APIs require a valid session. Passwords are verified against the host OS rather than stored in an application password database.
 
-There are still known hardening gaps: login attempt tracking fails open when its tables reach capacity, and fish preparation currently happens before the root startup check. Do not launch Webbench with `sudo` or from a directory writable by untrusted users. This project should not be treated as a hardened public-facing or multi-user zero-trust service.
+Startup security checks run before runtime preparation. Login throttling fails closed at capacity, and active sessions are bounded. Use a non-root account and a project directory writable only by that account. Webbench still grants the authenticated owner real host control; it is not a public multi-user service. See the [security review and operational limits](docs/security-review.md) for the implemented protections, verification, and remaining boundaries.
 
 ## Runtime files
 
