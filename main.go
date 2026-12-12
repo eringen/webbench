@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"os/user"
 	"path/filepath"
 	"regexp"
@@ -225,6 +224,7 @@ func newHandler(fsFile, staticDir string) http.Handler {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		invalidateSystemSamples()
 		if err := syncFilesystemMD(fsFile); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -850,7 +850,7 @@ func activeShellLabel(ownerToken string) string {
 	return "fish"
 }
 
-func readSystemMemoryBytes() (freeBytes, usedBytes, totalBytes int64) {
+func sampleSystemMemoryBytes() (freeBytes, usedBytes, totalBytes int64) {
 	// 1. Linux / NixOS: /proc/meminfo
 	if data, err := os.ReadFile("/proc/meminfo"); err == nil {
 		var totalKB, availKB, freeKB, buffersKB, cachedKB int64
@@ -884,10 +884,10 @@ func readSystemMemoryBytes() (freeBytes, usedBytes, totalBytes int64) {
 
 	// 2. macOS / Darwin: sysctl hw.memsize + vm_stat
 	if runtime.GOOS == "darwin" {
-		if out, err := exec.Command("sysctl", "-n", "hw.memsize").Output(); err == nil {
+		if out, err := hostCommandOutput("sysctl", "-n", "hw.memsize"); err == nil {
 			totalBytes, _ = strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
 		}
-		if out, err := exec.Command("vm_stat").Output(); err == nil && totalBytes > 0 {
+		if out, err := hostCommandOutput("vm_stat"); err == nil && totalBytes > 0 {
 			text := string(out)
 			pageSize := int64(4096)
 			if m := pageSizeRe.FindStringSubmatch(text); len(m) == 2 {
@@ -1062,8 +1062,8 @@ func detectUserDrawer() *Drive {
 	}
 }
 
-func detectSystemDrives() []Drive {
-	out, _ := exec.Command("df", "-kP").Output()
+func sampleSystemDrives() []Drive {
+	out, _ := hostCommandOutput("df", "-kP")
 	lines := strings.Split(string(out), "\n")
 
 	var drives []Drive
@@ -1191,7 +1191,7 @@ func classifyMount(dev, mount string, totalK int64, isNixOS bool) (name, icon st
 }
 
 func statMountUsage(path string) (int64, int64) {
-	out, _ := exec.Command("df", "-kP", path).Output()
+	out, _ := hostCommandOutput("df", "-kP", path)
 	lines := strings.Split(string(out), "\n")
 	if len(lines) >= 2 {
 		if m := dfLineRe.FindStringSubmatch(strings.TrimSpace(lines[1])); m != nil {
