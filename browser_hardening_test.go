@@ -172,3 +172,58 @@ func TestStoredCookieScopeAndPermissions(t *testing.T) {
 		t.Fatalf("cookie file permissions not protected: %v %v", st, err)
 	}
 }
+
+func TestProxyBlocksLANBeforeConnecting(t *testing.T) {
+	var hits atomic.Int32
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
+	defer up.Close()
+	h, prefix, _ := proxyTestHandler(t)
+	cfg := defaultBrowserSettings()
+	cfg.AllowLocalNetwork = false
+	saveBrowserSettings(projectRoot, cfg)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, prefix+"?u="+url.QueryEscape(up.URL), nil))
+	if w.Code != http.StatusBadGateway || hits.Load() != 0 {
+		t.Fatalf("LAN restriction bypassed: status=%d hits=%d", w.Code, hits.Load())
+	}
+}
+
+func TestProxyDoesNotCompleteTruncatedStreams(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		if r.URL.Path == "/known" {
+			w.Header().Set("Content-Length", "25165825")
+			w.WriteHeader(200)
+			return
+		}
+		w.WriteHeader(200)
+		w.(http.Flusher).Flush()
+		chunk := strings.Repeat("x", 1024*1024)
+		for i := 0; i < 25; i++ {
+			if _, err := io.WriteString(w, chunk); err != nil {
+				return
+			}
+		}
+	}))
+	defer up.Close()
+	h, prefix, _ := proxyTestHandler(t)
+	proxy := httptest.NewServer(h)
+	defer proxy.Close()
+	for _, path := range []string{"/known", "/chunked"} {
+		resp, err := proxy.Client().Get(proxy.URL + prefix + "?u=" + url.QueryEscape(up.URL+path))
+		if err != nil {
+			if path == "/known" {
+				t.Fatal(err)
+			}
+			continue
+		}
+		_, readErr := io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		if path == "/known" && resp.StatusCode != http.StatusBadGateway {
+			t.Fatalf("known oversized stream status=%d", resp.StatusCode)
+		}
+		if path == "/chunked" && readErr == nil {
+			t.Fatal("truncated stream reported successful completion")
+		}
+	}
+}

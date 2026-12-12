@@ -979,18 +979,44 @@ func mountBrowserEndpoints(mux *http.ServeMux) {
 			return
 		}
 
+		const maxStreamBytes = 24 * 1024 * 1024
+		if resp.ContentLength > maxStreamBytes {
+			http.Error(w, "upstream response too large", http.StatusBadGateway)
+			return
+		}
+		if resp.ContentLength >= 0 {
+			w.Header().Set("Content-Length", strconv.FormatInt(resp.ContentLength, 10))
+		}
 		w.WriteHeader(resp.StatusCode)
-		n, _ := io.Copy(w, io.LimitReader(resp.Body, 24*1024*1024))
+		if r.Method == http.MethodHead {
+			return
+		}
+		n, copyErr := io.Copy(w, io.LimitReader(resp.Body, maxStreamBytes))
+		if copyErr == nil {
+			// Detect an unknown-length stream crossing the cap; never send a
+			// successful chunk terminator for a truncated or broken response.
+			if _, err := io.CopyN(io.Discard, resp.Body, 1); err != io.EOF {
+				copyErr = errors.New("incomplete or oversized upstream response")
+			}
+		}
+		errorText := ""
+		if copyErr != nil {
+			errorText = copyErr.Error()
+		}
 		recordProxyTraffic(tokEntry.OwnerToken, proxyTrafficEntry{
 			Method:      r.Method,
 			URL:         targetURL.String(),
 			Status:      resp.StatusCode,
 			ContentType: ct,
 			Bytes:       n,
+			Error:       errorText,
 			DurationMS:  time.Since(startTime).Milliseconds(),
 			CookiesSent: len(sentCookies),
 			CookiesSet:  len(upCookies),
 		})
+		if copyErr != nil {
+			panic(http.ErrAbortHandler)
+		}
 	})
 
 	// Live Server-Side Proxy Traffic Log for debugging/watching WBBrowser traffic
