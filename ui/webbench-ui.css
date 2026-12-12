@@ -160,10 +160,9 @@
   background: var(--wb-gray);
   color: var(--wb-text);
   border-top: 1px solid var(--wb-white);
-  border-left: 1px solid var(--wb-white);
-  border-right: 1px solid var(--wb-black);
+  border-left: 2px solid var(--wb-white);
+  border-right: 2px solid var(--wb-black);
   border-bottom: 1px solid var(--wb-black);
-  outline: 1px solid var(--wb-text);
   cursor: var(--wb-arrow-cursor), pointer;
 }
 
@@ -201,7 +200,7 @@
   white-space: nowrap;
 }
 
-/* ---------- GadTools Checkbox Gadget ---------- */
+/* ---------- GadTools Checkbox Gadget (Authentic AmigaOS 3.1 Raised Checkmark Box) ---------- */
 .wb-checkbox-btn {
   display: inline-flex;
   align-items: center;
@@ -215,22 +214,51 @@
 }
 
 .wb-checkbox-box {
-  width: 20px;
+  width: 24px;
   height: 18px;
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  font-size: 0;
+  line-height: 0;
+  color: transparent;
   background: var(--wb-gray);
-  border-top: 1px solid var(--wb-black);
-  border-left: 1px solid var(--wb-black);
-  border-right: 1px solid var(--wb-white);
-  border-bottom: 1px solid var(--wb-white);
+  border-top: 1px solid var(--wb-white);
+  border-left: 2px solid var(--wb-white);
+  border-right: 2px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
   flex-shrink: 0;
 }
 
-.wb-checkbox-btn.checked .wb-checkbox-box {
-  background: var(--wb-fill);
-  color: var(--wb-fill-text);
+.wb-checkbox-btn:active .wb-checkbox-box {
+  border-top-color: var(--wb-black);
+  border-left-color: var(--wb-black);
+  border-right-color: var(--wb-white);
+  border-bottom-color: var(--wb-white);
+}
+
+.wb-checkbox-btn.checked .wb-checkbox-box::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  width: 2px;
+  height: 2px;
+  background: transparent;
+  box-shadow:
+    1px 6px 0 var(--wb-text),
+    2px 7px 0 var(--wb-text),
+    3px 8px 0 var(--wb-text),
+    4px 9px 0 var(--wb-text),
+    5px 8px 0 var(--wb-text),
+    6px 7px 0 var(--wb-text),
+    7px 6px 0 var(--wb-text),
+    8px 5px 0 var(--wb-text),
+    9px 4px 0 var(--wb-text),
+    10px 3px 0 var(--wb-text),
+    11px 2px 0 var(--wb-text),
+    12px 1px 0 var(--wb-text);
 }
 
 /* ---------- GadTools MX (Mutual Exclude / Radio) Gadget ---------- */
@@ -294,9 +322,12 @@
   margin: 0;
   background-color: var(--wb-gray);
   background-image:
-    linear-gradient(45deg, var(--wb-white) 25%, transparent 25%),
-    linear-gradient(-45deg, var(--wb-white) 25%, transparent 25%);
+    linear-gradient(45deg, var(--wb-black) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--wb-black) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--wb-black) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--wb-black) 75%);
   background-size: 2px 2px;
+  background-position: 0 0, 0 1px, 1px -1px, -1px 0;
   border-top: 1px solid var(--wb-black);
   border-left: 1px solid var(--wb-black);
   border-right: 1px solid var(--wb-white);
@@ -307,13 +338,24 @@
 .wb-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 22px;
+  width: 24px;
   height: 14px;
   background: var(--wb-fill);
   border-top: 1px solid var(--wb-white);
   border-left: 1px solid var(--wb-white);
   border-right: 1px solid var(--wb-black);
   border-bottom: 1px solid var(--wb-black);
+}
+
+.wb-slider::-moz-range-thumb {
+  width: 24px;
+  height: 14px;
+  background: var(--wb-fill);
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+  border-radius: 0;
 }
 
 .wb-slider-val {
@@ -383,6 +425,10 @@
 
 .wb-listview .wb-list-table th {
   background: var(--wb-gray);
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
   position: sticky;
   top: 0;
   z-index: 1;
@@ -409,11 +455,11 @@ dialog.wb-ereq {
   background: var(--wb-gray);
   color: var(--wb-text);
   font: inherit;
-  border-top: 2px solid var(--wb-white);
-  border-left: 2px solid var(--wb-white);
-  border-right: 2px solid var(--wb-black);
-  border-bottom: 2px solid var(--wb-black);
-  outline: 1px solid var(--wb-text);
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+  outline: 1px solid var(--wb-black);
 }
 
 dialog.wb-ereq:not([open]) {
@@ -440,19 +486,25 @@ dialog.wb-ereq::backdrop {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 6px;
+  padding: 0 8px;
+  color: var(--wb-title-text);
+  border-right: 1px solid var(--wb-black);
 }
 
 .wb-ereq-title {
-  color: var(--wb-text);
+  color: var(--wb-title-text);
   white-space: nowrap;
 }
 
 .wb-depth-mark {
+  width: 24px;
+  height: 21px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
-  padding: 0 4px;
-  border-left: 1px solid var(--wb-black);
+  justify-content: center;
+  background: var(--wb-fill);
+  border-left: 1px solid var(--wb-white);
 }
 
 .wb-ereq-titlebar .wb-gadget {
@@ -671,20 +723,6 @@ input[readonly], input[type="range"] { cursor: var(--wb-arrow-cursor), default; 
 .wb-dt-warn {
   color: var(--wb-dim);
 }
-.wb-dt-log::-webkit-scrollbar,
-.wb-dt-dom::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-.wb-dt-log::-webkit-scrollbar-track,
-.wb-dt-dom::-webkit-scrollbar-track {
-  background: var(--wb-gray);
-}
-.wb-dt-log::-webkit-scrollbar-thumb,
-.wb-dt-dom::-webkit-scrollbar-thumb {
-  background: var(--wb-fill);
-  border: 1px solid var(--wb-black);
-}
 .wb-browser-status {
   flex-wrap: nowrap;
 }
@@ -785,17 +823,6 @@ input[readonly], input[type="range"] { cursor: var(--wb-arrow-cursor), default; 
 .wb-multiview-stage.actual-size .wb-multiview-img {
   max-width: none;
   max-height: none;
-}
-.wb-multiview-stage::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-.wb-multiview-stage::-webkit-scrollbar-track {
-  background: var(--wb-gray);
-}
-.wb-multiview-stage::-webkit-scrollbar-thumb {
-  background: var(--wb-fill);
-  border: 1px solid var(--wb-black);
 }
 
 /* ---------- WBCode (Statically Linked Browser IDE) ---------- */
@@ -997,23 +1024,6 @@ input[readonly], input[type="range"] { cursor: var(--wb-arrow-cursor), default; 
   flex: 1;
   min-height: 0;
 }
-.wb-code-side-panel::-webkit-scrollbar,
-.wb-code-textarea::-webkit-scrollbar,
-.wb-code-highlight::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-.wb-code-side-panel::-webkit-scrollbar-track,
-.wb-code-textarea::-webkit-scrollbar-track,
-.wb-code-highlight::-webkit-scrollbar-track {
-  background: var(--wb-gray);
-}
-.wb-code-side-panel::-webkit-scrollbar-thumb,
-.wb-code-textarea::-webkit-scrollbar-thumb,
-.wb-code-highlight::-webkit-scrollbar-thumb {
-  background: var(--wb-fill);
-  border: 1px solid var(--wb-black);
-}
 
 /* ---------- WBOpus (Directory Opus 4 Dual-Pane File Manager) ---------- */
 .wb-opus-root {
@@ -1169,18 +1179,4 @@ input[readonly], input[type="range"] { cursor: var(--wb-arrow-cursor), default; 
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.wb-opus-list::-webkit-scrollbar,
-.wb-opus-viewer-pre::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-.wb-opus-list::-webkit-scrollbar-track,
-.wb-opus-viewer-pre::-webkit-scrollbar-track {
-  background: var(--wb-gray);
-}
-.wb-opus-list::-webkit-scrollbar-thumb,
-.wb-opus-viewer-pre::-webkit-scrollbar-thumb {
-  background: var(--wb-fill);
-  border: 1px solid var(--wb-black);
 }

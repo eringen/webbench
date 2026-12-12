@@ -55,7 +55,7 @@ Use only the three authentic AmigaOS 3.1 bevel patterns:
 
 - **Font**: Always use `var(--wb-font)` (`'TopazPlus A1200', 'Topaz A1200', monospace`) at `16px` / `line-height: 16px`, `font-weight: 400`, with font smoothing disabled (`-webkit-font-smoothing: none`, `font-synthesis: none`).
 - Ensure form elements (`button`, `input`, `select`, `output`, `textarea`, `pre`, `code`, `kbd`, `th`, `strong`) inherit `var(--wb-font)` and `16px` metrics.
-- Any new scrollable container must use the shared Amiga scrollbar styling defined in `webbench.css` (`10px` track in `var(--wb-gray)`, thumb in `var(--wb-fill)` with `1px solid var(--wb-black)` border).
+- Any new scrollable container must use the shared Amiga Workbench 3.1 scrollbar styling defined in `webbench.css` (`16px` dithered checkerboard track, raised 3D beveled thumb, and beveled pixel chevron arrows; top-level `.wb-window` frames use live interactive `18px` Workbench 3.1 border scrollbars).
 
 ---
 
@@ -101,7 +101,7 @@ Webbench has a single unified UI stack:
 - **Never use native browser dialogs** (`window.alert`, `window.confirm`, `window.prompt`). Always use:
   - `wbui.Confirm(...)` in talkDOM expressions, or
   - `window.wbDialogs.alert()`, `.confirm()`, `.prompt()`, `.pickPath()` in JS.
-- **All `<dialog class="wb-ereq">` requesters** must include `.wb-ereq-titlebar` with `.wb-ereq-drag` + `<span class="wb-depth-mark" aria-hidden="true">▣</span>`, `.wb-ereq-body`, `.wb-ereq-gadgets` with `.wb-btn` buttons, and `enableRequesterDrag(dialog)`.
+- **All `<dialog class="wb-ereq">` requesters** must include `.wb-ereq-titlebar` with `.wb-ereq-drag` + `<span class="wb-depth-mark wb-gadget wb-gadget-depth" aria-hidden="true"><span class="wb-glyph-depth"></span></span>`, `.wb-ereq-body`, `.wb-ereq-gadgets` with `.wb-btn` buttons, and `enableRequesterDrag(dialog)`.
 
 ### Icons & Clicking
 - Desktop and drawer icons use 2-state pixel-art SVG symbols (`#ico-<name>-0` and `#ico-<name>-1`, `viewBox="0 0 28 19"`).

@@ -36,6 +36,12 @@
 
   /* Semantic roles mapped onto the 4 pens (classic palette) */
   --wb-text: var(--wb-black);
+  --wb-title-text: var(--wb-black);
+  --wb-gadget-active-fill: var(--wb-white);
+  --wb-sb-up: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='11' height='8' viewBox='0 0 11 8' shape-rendering='crispEdges'><g fill='%23000000'><rect x='5' y='1' width='1' height='2'/><rect x='4' y='2' width='3' height='2'/><rect x='3' y='3' width='2' height='2'/><rect x='6' y='3' width='2' height='2'/><rect x='2' y='4' width='2' height='2'/><rect x='7' y='4' width='2' height='2'/><rect x='1' y='5' width='2' height='2'/><rect x='8' y='5' width='2' height='2'/></g></svg>");
+  --wb-sb-down: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='11' height='8' viewBox='0 0 11 8' shape-rendering='crispEdges'><g fill='%23000000'><rect x='1' y='1' width='2' height='2'/><rect x='8' y='1' width='2' height='2'/><rect x='2' y='2' width='2' height='2'/><rect x='7' y='2' width='2' height='2'/><rect x='3' y='3' width='2' height='2'/><rect x='6' y='3' width='2' height='2'/><rect x='4' y='4' width='3' height='2'/><rect x='5' y='5' width='1' height='2'/></g></svg>");
+  --wb-sb-left: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='11' viewBox='0 0 8 11' shape-rendering='crispEdges'><g fill='%23000000'><rect x='1' y='5' width='2' height='1'/><rect x='2' y='4' width='2' height='3'/><rect x='3' y='3' width='2' height='2'/><rect x='3' y='6' width='2' height='2'/><rect x='4' y='2' width='2' height='2'/><rect x='4' y='7' width='2' height='2'/><rect x='5' y='1' width='2' height='2'/><rect x='5' y='8' width='2' height='2'/></g></svg>");
+  --wb-sb-right: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='11' viewBox='0 0 8 11' shape-rendering='crispEdges'><g fill='%23000000'><rect x='1' y='1' width='2' height='2'/><rect x='1' y='8' width='2' height='2'/><rect x='2' y='2' width='2' height='2'/><rect x='2' y='7' width='2' height='2'/><rect x='3' y='3' width='2' height='2'/><rect x='3' y='6' width='2' height='2'/><rect x='4' y='4' width='2' height='3'/><rect x='5' y='5' width='2' height='1'/></g></svg>");
   --wb-fill: var(--wb-blue);
   --wb-fill-text: var(--wb-white);
   --wb-field: var(--wb-white);
@@ -66,6 +72,8 @@
   --wb-blue: #c4502c;   /* rust accent */
 
   --wb-text: #e6c7a4;
+  --wb-title-text: #fff1de;
+  --wb-gadget-active-fill: #fff1de;
   --wb-fill: #a8402a;
   --wb-fill-text: #fff1de;
   --wb-field: #191312;
@@ -96,6 +104,8 @@
   --wb-blue: #ff8800;
 
   --wb-text: #ffffff;
+  --wb-title-text: #000020;
+  --wb-gadget-active-fill: #ffffff;
   --wb-fill: #ff8800;
   --wb-fill-text: #000020;
   --wb-field: #003a75;
@@ -126,6 +136,8 @@
   --wb-blue: #5b78a8;
 
   --wb-text: #000000;
+  --wb-title-text: #000000;
+  --wb-gadget-active-fill: #eaeaea;
   --wb-fill: #5b78a8;
   --wb-fill-text: #ffffff;
   --wb-field: #dcdcdc;
@@ -156,6 +168,8 @@
   --wb-blue: #d4901e;
 
   --wb-text: #ffb636;
+  --wb-title-text: #fff2cc;
+  --wb-gadget-active-fill: #fff2cc;
   --wb-fill: #a86e10;
   --wb-fill-text: #fff2cc;
   --wb-field: #140f06;
@@ -186,6 +200,8 @@
   --wb-blue: #38a856;
 
   --wb-text: #6eff96;
+  --wb-title-text: #e6ffec;
+  --wb-gadget-active-fill: #e6ffec;
   --wb-fill: #24783b;
   --wb-fill-text: #e6ffec;
   --wb-field: #08120a;
@@ -206,6 +222,15 @@
   --wb-term-cyan: #7affcc;
   --wb-term-white: #e6ffec;
   color-scheme: dark;
+}
+
+:root[data-theme="dark"],
+:root[data-theme="amber"],
+:root[data-theme="green"] {
+  --wb-sb-up: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='11' height='8' viewBox='0 0 11 8' shape-rendering='crispEdges'><g fill='%23fff1de'><rect x='5' y='1' width='1' height='2'/><rect x='4' y='2' width='3' height='2'/><rect x='3' y='3' width='2' height='2'/><rect x='6' y='3' width='2' height='2'/><rect x='2' y='4' width='2' height='2'/><rect x='7' y='4' width='2' height='2'/><rect x='1' y='5' width='2' height='2'/><rect x='8' y='5' width='2' height='2'/></g></svg>");
+  --wb-sb-down: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='11' height='8' viewBox='0 0 11 8' shape-rendering='crispEdges'><g fill='%23fff1de'><rect x='1' y='1' width='2' height='2'/><rect x='8' y='1' width='2' height='2'/><rect x='2' y='2' width='2' height='2'/><rect x='7' y='2' width='2' height='2'/><rect x='3' y='3' width='2' height='2'/><rect x='6' y='3' width='2' height='2'/><rect x='4' y='4' width='3' height='2'/><rect x='5' y='5' width='1' height='2'/></g></svg>");
+  --wb-sb-left: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='11' viewBox='0 0 8 11' shape-rendering='crispEdges'><g fill='%23fff1de'><rect x='1' y='5' width='2' height='1'/><rect x='2' y='4' width='2' height='3'/><rect x='3' y='3' width='2' height='2'/><rect x='3' y='6' width='2' height='2'/><rect x='4' y='2' width='2' height='2'/><rect x='4' y='7' width='2' height='2'/><rect x='5' y='1' width='2' height='2'/><rect x='5' y='8' width='2' height='2'/></g></svg>");
+  --wb-sb-right: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='11' viewBox='0 0 8 11' shape-rendering='crispEdges'><g fill='%23fff1de'><rect x='1' y='1' width='2' height='2'/><rect x='1' y='8' width='2' height='2'/><rect x='2' y='2' width='2' height='2'/><rect x='2' y='7' width='2' height='2'/><rect x='3' y='3' width='2' height='2'/><rect x='3' y='6' width='2' height='2'/><rect x='4' y='4' width='2' height='3'/><rect x='5' y='5' width='2' height='1'/></g></svg>");
 }
 
 /* WBPattern — Authentic Workbench 3.1 Desktop & Window Patterns */
@@ -281,7 +306,7 @@
 }
 
 :root[data-hide-stripes="true"] .wb-win-stripes {
-  visibility: hidden;
+  display: none;
 }
 
 :root[data-icon-spacing="compact"] .wb-desktop,
@@ -413,10 +438,11 @@ strong {
   min-width: 248px;
   background: var(--wb-field);
   color: var(--wb-text);
-  border-top: 1px solid var(--wb-black);
-  border-left: 1px solid var(--wb-black);
-  border-right: 2px solid var(--wb-black);
-  border-bottom: 2px solid var(--wb-black);
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+  outline: 1px solid var(--wb-black);
   padding: 2px 0;
   z-index: 9500;
 }
@@ -453,7 +479,8 @@ strong {
 .wb-menu-sep {
   border: 0;
   border-top: 1px solid var(--wb-black);
-  margin: 2px 3px;
+  border-bottom: 1px solid var(--wb-white);
+  margin: 3px 3px;
 }
 
 .wb-screen-title {
@@ -469,11 +496,14 @@ strong {
 }
 
 .wb-screen-depth {
-  width: 26px;
+  width: 28px;
   height: 23px;
-  background: var(--wb-field);
+  background: var(--wb-gray);
   border: 0;
-  border-left: 1px solid var(--wb-black);
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
   cursor: var(--wb-arrow-cursor), pointer;
   display: flex;
   align-items: center;
@@ -484,6 +514,10 @@ strong {
 
 .wb-screen-depth:active {
   background: var(--wb-fill);
+  border-top-color: var(--wb-black);
+  border-left-color: var(--wb-black);
+  border-right-color: var(--wb-white);
+  border-bottom-color: var(--wb-white);
 }
 
 /* ==========================================================================
@@ -616,7 +650,7 @@ strong {
 }
 
 /* ==========================================================================
-   Amiga Intuition V40 Floating Windows
+   Amiga Intuition V40 (Workbench 3.1) Floating Windows
    ========================================================================== */
 
 .wb-window {
@@ -628,18 +662,17 @@ strong {
   min-height: 160px;
   background: var(--wb-gray);
   color: var(--wb-text);
-  border-top: 2px solid var(--wb-white);
-  border-left: 2px solid var(--wb-white);
-  border-right: 2px solid var(--wb-black);
-  border-bottom: 2px solid var(--wb-black);
-  outline: 1px solid var(--wb-text);
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
 }
 
 .wb-window.zoomed {
-  left: 6px !important;
-  top: 6px !important;
-  width: calc(100% - 12px) !important;
-  height: calc(100% - 12px) !important;
+  left: 4px !important;
+  top: 4px !important;
+  width: calc(100% - 8px) !important;
+  height: calc(100% - 8px) !important;
 }
 
 .wb-win-titlebar {
@@ -662,10 +695,8 @@ strong {
   padding: 0;
   background: var(--wb-gray);
   border: 0;
-  border-top: 1px solid var(--wb-white);
   border-left: 1px solid var(--wb-white);
   border-right: 1px solid var(--wb-black);
-  border-bottom: 1px solid var(--wb-black);
   cursor: var(--wb-arrow-cursor), pointer;
   display: flex;
   align-items: center;
@@ -673,48 +704,62 @@ strong {
   flex-shrink: 0;
 }
 
+.wb-gadget:first-child {
+  border-left: 0;
+}
+
+.wb-gadget:last-child {
+  border-right: 0;
+}
+
 .wb-window.active .wb-gadget {
   background: var(--wb-fill);
 }
 
 .wb-gadget:active {
-  border-top-color: var(--wb-black);
-  border-left-color: var(--wb-black);
-  border-right-color: var(--wb-white);
-  border-bottom-color: var(--wb-white);
+  box-shadow: inset 1px 1px 0 var(--wb-black), inset -1px -1px 0 var(--wb-white);
   background: var(--wb-ink);
 }
 
+/* Workbench 3.1 Close Gadget: tall narrow vertical box (white fill when active) */
 .wb-glyph-close {
-  width: 8px;
-  height: 8px;
-  background: var(--wb-field);
+  width: 7px;
+  height: 11px;
+  background: var(--wb-gray);
   border: 1px solid var(--wb-black);
-  box-shadow: inset 1px 1px 0 var(--wb-black);
 }
 
+.wb-window.active .wb-glyph-close {
+  background: var(--wb-gadget-active-fill);
+}
+
+/* Workbench 3.1 Zoom Gadget: outer box + top-left inner box (white when active) */
 .wb-glyph-zoom {
-  width: 12px;
-  height: 10px;
+  width: 14px;
+  height: 11px;
   border: 1px solid var(--wb-black);
-  background: var(--wb-field);
+  background: transparent;
   position: relative;
 }
 
 .wb-glyph-zoom::after {
   content: '';
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 6px;
-  height: 5px;
-  background: var(--wb-fill);
-  border-right: 1px solid var(--wb-black);
-  border-bottom: 1px solid var(--wb-black);
+  top: -1px;
+  left: -1px;
+  width: 7px;
+  height: 6px;
+  background: var(--wb-gray);
+  border: 1px solid var(--wb-black);
 }
 
+.wb-window.active .wb-glyph-zoom::after {
+  background: var(--wb-gadget-active-fill);
+}
+
+/* Workbench 3.1 Depth Gadget: overlapping gray back box + white front box when active */
 .wb-glyph-depth {
-  width: 13px;
+  width: 15px;
   height: 11px;
   position: relative;
 }
@@ -724,9 +769,9 @@ strong {
   position: absolute;
   top: 0;
   left: 0;
-  width: 8px;
+  width: 10px;
   height: 7px;
-  background: var(--wb-field);
+  background: var(--wb-gray);
   border: 1px solid var(--wb-black);
 }
 
@@ -735,10 +780,16 @@ strong {
   position: absolute;
   bottom: 0;
   right: 0;
-  width: 8px;
+  width: 10px;
   height: 7px;
-  background: var(--wb-ink);
-  border: 1px solid var(--wb-white);
+  background: var(--wb-gray);
+  border: 1px solid var(--wb-black);
+}
+
+.wb-window.active .wb-glyph-depth::after,
+.wb-screen-depth .wb-glyph-depth::after,
+dialog.wb-ereq .wb-glyph-depth::after {
+  background: var(--wb-gadget-active-fill);
 }
 
 .wb-win-drag {
@@ -747,8 +798,18 @@ strong {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 6px;
+  padding: 0 8px;
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
   overflow: hidden;
+}
+
+.wb-win-drag:first-child {
+  border-left: 0;
+}
+
+.wb-win-drag:last-child {
+  border-right: 0;
 }
 
 .wb-win-title {
@@ -758,6 +819,11 @@ strong {
   text-overflow: ellipsis;
 }
 
+.wb-window.active .wb-win-title {
+  color: var(--wb-title-text);
+}
+
+/* Optional Classic 1.3 drag stripes (hidden in authentic Workbench 3.1 default) */
 .wb-win-stripes {
   flex: 1;
   height: 6px;
@@ -768,7 +834,7 @@ strong {
 }
 
 /* ==========================================================================
-   Window Interior Frame (Left Border + Content + Right Amiga Scrollbar)
+   Window Interior Frame (Left Border + Content + Right Workbench 3.1 Scrollbar)
    ========================================================================== */
 
 .wb-win-frame {
@@ -786,7 +852,23 @@ strong {
   flex-shrink: 0;
 }
 
-.wb-window.active .wb-win-leftborder {
+.wb-win-rightborder {
+  width: 4px;
+  background: var(--wb-gray);
+  border-left: 1px solid var(--wb-white);
+  flex-shrink: 0;
+}
+
+.wb-win-bottomborder {
+  height: 4px;
+  background: var(--wb-gray);
+  border-top: 1px solid var(--wb-white);
+  flex-shrink: 0;
+}
+
+.wb-window.active .wb-win-leftborder,
+.wb-window.active .wb-win-rightborder,
+.wb-window.active .wb-win-bottomborder {
   background: var(--wb-fill);
 }
 
@@ -804,6 +886,7 @@ strong {
   padding: 0 6px;
   background: var(--wb-gray);
   border-bottom: 1px solid var(--wb-black);
+  box-shadow: inset 0 -1px 0 var(--wb-white);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -853,6 +936,11 @@ strong {
   padding: 10px;
   background: var(--wb-gray);
   user-select: text;
+  scrollbar-width: none;
+}
+
+.wb-win-body::-webkit-scrollbar {
+  display: none;
 }
 
 .wb-icon-grid {
@@ -898,12 +986,16 @@ strong {
   background: var(--wb-field);
 }
 
+/* ==========================================================================
+   Authentic AmigaOS 3.1 Live Proportional Window Border Scrollbars & Sizer
+   ========================================================================== */
+
 .wb-win-rightrail {
-  width: 16px;
+  width: 18px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-white);
   background: var(--wb-gray);
 }
 
@@ -913,33 +1005,38 @@ strong {
 
 .wb-scroll-track {
   flex: 1;
-  margin: 2px;
-  border-top: 1px solid var(--wb-black);
-  border-left: 1px solid var(--wb-black);
-  border-right: 1px solid var(--wb-white);
-  border-bottom: 1px solid var(--wb-white);
-  background-color: var(--wb-gray);
+  margin: 1px 1px 0;
+  background: var(--wb-gray);
+  border-bottom: 1px solid var(--wb-black);
+  position: relative;
+  overflow: hidden;
+  cursor: var(--wb-arrow-cursor), pointer;
+}
+
+.wb-window.active .wb-scroll-track,
+.wb-window.active .wb-hscroll-track {
+  background-color: var(--wb-fill);
   background-image:
-    linear-gradient(45deg, var(--wb-white) 25%, transparent 25%),
-    linear-gradient(-45deg, var(--wb-white) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, var(--wb-white) 75%),
-    linear-gradient(-45deg, transparent 75%, var(--wb-white) 75%);
+    linear-gradient(45deg, var(--wb-black) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--wb-black) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--wb-black) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--wb-black) 75%);
   background-size: 2px 2px;
   background-position: 0 0, 0 1px, 1px -1px, -1px 0;
-  position: relative;
 }
 
 .wb-scroll-knob {
   position: absolute;
-  top: 2px;
+  top: 1px;
   left: 1px;
   right: 1px;
-  height: 36%;
+  height: calc(100% - 2px);
   background: var(--wb-gray);
   border-top: 1px solid var(--wb-white);
   border-left: 1px solid var(--wb-white);
   border-right: 1px solid var(--wb-black);
   border-bottom: 1px solid var(--wb-black);
+  cursor: var(--wb-arrow-cursor), pointer;
 }
 
 .wb-window.active .wb-scroll-knob {
@@ -947,25 +1044,51 @@ strong {
 }
 
 .wb-scroll-arrow {
-  height: 14px;
+  width: 100%;
+  height: 15px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-black);
+  background: var(--wb-gray);
+  color: var(--wb-text);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
-  line-height: 1;
-  border-top: 1px solid var(--wb-white);
-  background: var(--wb-gray);
+  flex-shrink: 0;
+  cursor: var(--wb-arrow-cursor), pointer;
 }
 
 .wb-window.active .wb-scroll-arrow {
   background: var(--wb-fill);
+  color: var(--wb-title-text);
+}
+
+.wb-scroll-arrow:active {
+  border-top-color: var(--wb-black);
+  border-bottom-color: var(--wb-white);
+  background: var(--wb-ink);
+  color: var(--wb-fill-text);
+}
+
+.wb-arrow-svg {
+  width: 11px;
+  height: 8px;
+  display: block;
+  fill: currentColor;
+  pointer-events: none;
+}
+
+.wb-hscroll-arrow .wb-arrow-svg {
+  width: 8px;
+  height: 11px;
 }
 
 .wb-win-bottombar {
-  height: 15px;
+  height: 18px;
   display: flex;
   align-items: stretch;
-  border-top: 1px solid var(--wb-black);
+  border-top: 1px solid var(--wb-white);
   background: var(--wb-gray);
   flex-shrink: 0;
 }
@@ -976,43 +1099,69 @@ strong {
 
 .wb-hscroll-track {
   flex: 1;
-  margin: 2px 3px;
-  border-top: 1px solid var(--wb-black);
-  border-left: 1px solid var(--wb-black);
-  border-right: 1px solid var(--wb-white);
-  border-bottom: 1px solid var(--wb-white);
-  background-color: var(--wb-gray);
-  background-image:
-    linear-gradient(45deg, var(--wb-white) 25%, transparent 25%),
-    linear-gradient(-45deg, var(--wb-white) 25%, transparent 25%);
-  background-size: 2px 2px;
+  margin: 1px 0 1px 1px;
+  background: var(--wb-gray);
+  border-right: 1px solid var(--wb-black);
   position: relative;
+  overflow: hidden;
+  cursor: var(--wb-arrow-cursor), pointer;
 }
 
 .wb-hscroll-knob {
   position: absolute;
   top: 1px;
   bottom: 1px;
-  left: 2px;
-  width: 42%;
+  left: 1px;
+  width: calc(100% - 2px);
   background: var(--wb-gray);
   border-top: 1px solid var(--wb-white);
   border-left: 1px solid var(--wb-white);
   border-right: 1px solid var(--wb-black);
   border-bottom: 1px solid var(--wb-black);
+  cursor: var(--wb-arrow-cursor), pointer;
 }
 
 .wb-window.active .wb-hscroll-knob {
   background: var(--wb-fill);
 }
 
-.wb-resize-handle {
+.wb-hscroll-arrow {
   width: 16px;
-  height: 14px;
-  border-left: 1px solid var(--wb-black);
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  background: var(--wb-gray);
+  color: var(--wb-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: var(--wb-arrow-cursor), pointer;
+}
+
+.wb-window.active .wb-hscroll-arrow {
+  background: var(--wb-fill);
+  color: var(--wb-title-text);
+}
+
+.wb-hscroll-arrow:active {
+  border-left-color: var(--wb-black);
+  border-right-color: var(--wb-white);
+  background: var(--wb-ink);
+  color: var(--wb-fill-text);
+}
+
+.wb-resize-handle {
+  width: 18px;
+  height: 100%;
+  border-left: 1px solid var(--wb-white);
   background: var(--wb-gray);
   cursor: var(--wb-nwse-resize-cursor), nwse-resize;
-  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 
@@ -1020,16 +1169,23 @@ strong {
   background: var(--wb-fill);
 }
 
-.wb-resize-handle::after {
-  content: '';
-  position: absolute;
-  right: 2px;
-  bottom: 2px;
-  width: 7px;
-  height: 7px;
-  border-top: 1px solid var(--wb-black);
-  border-left: 1px solid var(--wb-black);
-  background: var(--wb-field);
+.wb-resize-svg {
+  width: 12px;
+  height: 10px;
+  display: block;
+  pointer-events: none;
+}
+
+.wb-rs-stroke {
+  fill: var(--wb-black);
+}
+
+.wb-rs-fill {
+  fill: var(--wb-gray);
+}
+
+.wb-window.active .wb-rs-fill {
+  fill: var(--wb-gadget-active-fill);
 }
 
 /* ==========================================================================
@@ -1076,10 +1232,9 @@ strong {
   color: var(--wb-text);
   padding: 3px 16px;
   border-top: 1px solid var(--wb-white);
-  border-left: 1px solid var(--wb-white);
-  border-right: 1px solid var(--wb-black);
+  border-left: 2px solid var(--wb-white);
+  border-right: 2px solid var(--wb-black);
   border-bottom: 1px solid var(--wb-black);
-  outline: 1px solid var(--wb-text);
   cursor: var(--wb-arrow-cursor), pointer;
 }
 
@@ -1171,21 +1326,43 @@ strong {
 }
 
 .wb-check {
-  width: 16px;
+  width: 22px;
   height: 16px;
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  font-size: 0;
+  line-height: 0;
+  color: transparent;
   background: var(--wb-gray);
-  border-top: 1px solid var(--wb-black);
-  border-left: 1px solid var(--wb-black);
-  border-right: 1px solid var(--wb-white);
-  border-bottom: 1px solid var(--wb-white);
+  border-top: 1px solid var(--wb-white);
+  border-left: 2px solid var(--wb-white);
+  border-right: 2px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
 }
 
-.wb-check.on {
-  background: var(--wb-field);
-  color: var(--wb-text);
+.wb-check.on::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 2px;
+  width: 2px;
+  height: 2px;
+  background: transparent;
+  box-shadow:
+    1px 6px 0 var(--wb-text),
+    2px 7px 0 var(--wb-text),
+    3px 8px 0 var(--wb-text),
+    4px 9px 0 var(--wb-text),
+    5px 8px 0 var(--wb-text),
+    6px 7px 0 var(--wb-text),
+    7px 6px 0 var(--wb-text),
+    8px 5px 0 var(--wb-text),
+    9px 4px 0 var(--wb-text),
+    10px 3px 0 var(--wb-text),
+    11px 2px 0 var(--wb-text),
+    12px 1px 0 var(--wb-text);
 }
 
 .wb-tooltypes {
@@ -1311,31 +1488,270 @@ strong {
   border-bottom: 1px solid var(--wb-white);
 }
 
-.wb-win-body::-webkit-scrollbar,
+/* ==========================================================================
+   Unified Workbench 3.1 Scrollbars for Inner Scrollable Containers
+   ========================================================================== */
+
+.wb-listview,
+.wb-term-screen,
+.wb-doc-view,
+.wb-doc-edit,
+.wb-picker-list,
+.wb-dt-log,
+.wb-dt-dom,
+.wb-multiview-stage,
+.wb-code-side-panel,
+.wb-code-textarea,
+.wb-code-highlight,
+.wb-code-settings-pane,
+.wb-browser-settings,
+.wb-opus-list,
+.wb-opus-viewer-pre {
+  scrollbar-width: auto;
+  scrollbar-color: var(--wb-fill) var(--wb-gray);
+}
+
 .wb-listview::-webkit-scrollbar,
 .wb-term-screen::-webkit-scrollbar,
 .wb-doc-view::-webkit-scrollbar,
 .wb-doc-edit::-webkit-scrollbar,
-.wb-picker-list::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+.wb-picker-list::-webkit-scrollbar,
+.wb-dt-log::-webkit-scrollbar,
+.wb-dt-dom::-webkit-scrollbar,
+.wb-multiview-stage::-webkit-scrollbar,
+.wb-code-side-panel::-webkit-scrollbar,
+.wb-code-textarea::-webkit-scrollbar,
+.wb-code-highlight::-webkit-scrollbar,
+.wb-code-settings-pane::-webkit-scrollbar,
+.wb-browser-settings::-webkit-scrollbar,
+.wb-opus-list::-webkit-scrollbar,
+.wb-opus-viewer-pre::-webkit-scrollbar {
+  width: 16px;
+  height: 16px;
 }
 
-.wb-win-body::-webkit-scrollbar-track,
 .wb-listview::-webkit-scrollbar-track,
 .wb-term-screen::-webkit-scrollbar-track,
 .wb-doc-view::-webkit-scrollbar-track,
 .wb-doc-edit::-webkit-scrollbar-track,
-.wb-picker-list::-webkit-scrollbar-track {
-  background: var(--wb-gray);
+.wb-picker-list::-webkit-scrollbar-track,
+.wb-dt-log::-webkit-scrollbar-track,
+.wb-dt-dom::-webkit-scrollbar-track,
+.wb-multiview-stage::-webkit-scrollbar-track,
+.wb-code-side-panel::-webkit-scrollbar-track,
+.wb-code-textarea::-webkit-scrollbar-track,
+.wb-code-highlight::-webkit-scrollbar-track,
+.wb-code-settings-pane::-webkit-scrollbar-track,
+.wb-browser-settings::-webkit-scrollbar-track,
+.wb-opus-list::-webkit-scrollbar-track,
+.wb-opus-viewer-pre::-webkit-scrollbar-track {
+  background-color: var(--wb-gray);
+  background-image:
+    linear-gradient(45deg, var(--wb-black) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--wb-black) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--wb-black) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--wb-black) 75%);
+  background-size: 2px 2px;
+  background-position: 0 0, 0 1px, 1px -1px, -1px 0;
+  border-top: 1px solid var(--wb-black);
+  border-left: 1px solid var(--wb-black);
+  border-right: 1px solid var(--wb-white);
+  border-bottom: 1px solid var(--wb-white);
 }
 
-.wb-win-body::-webkit-scrollbar-thumb,
+.wb-window.active .wb-listview::-webkit-scrollbar-track,
+.wb-window.active .wb-term-screen::-webkit-scrollbar-track,
+.wb-window.active .wb-doc-view::-webkit-scrollbar-track,
+.wb-window.active .wb-doc-edit::-webkit-scrollbar-track,
+.wb-window.active .wb-picker-list::-webkit-scrollbar-track,
+.wb-window.active .wb-dt-log::-webkit-scrollbar-track,
+.wb-window.active .wb-dt-dom::-webkit-scrollbar-track,
+.wb-window.active .wb-multiview-stage::-webkit-scrollbar-track,
+.wb-window.active .wb-code-side-panel::-webkit-scrollbar-track,
+.wb-window.active .wb-code-textarea::-webkit-scrollbar-track,
+.wb-window.active .wb-code-highlight::-webkit-scrollbar-track,
+.wb-window.active .wb-code-settings-pane::-webkit-scrollbar-track,
+.wb-window.active .wb-browser-settings::-webkit-scrollbar-track,
+.wb-window.active .wb-opus-list::-webkit-scrollbar-track,
+.wb-window.active .wb-opus-viewer-pre::-webkit-scrollbar-track {
+  background-color: var(--wb-fill);
+}
+
 .wb-listview::-webkit-scrollbar-thumb,
 .wb-term-screen::-webkit-scrollbar-thumb,
 .wb-doc-view::-webkit-scrollbar-thumb,
 .wb-doc-edit::-webkit-scrollbar-thumb,
-.wb-picker-list::-webkit-scrollbar-thumb {
+.wb-picker-list::-webkit-scrollbar-thumb,
+.wb-dt-log::-webkit-scrollbar-thumb,
+.wb-dt-dom::-webkit-scrollbar-thumb,
+.wb-multiview-stage::-webkit-scrollbar-thumb,
+.wb-code-side-panel::-webkit-scrollbar-thumb,
+.wb-code-textarea::-webkit-scrollbar-thumb,
+.wb-code-highlight::-webkit-scrollbar-thumb,
+.wb-code-settings-pane::-webkit-scrollbar-thumb,
+.wb-browser-settings::-webkit-scrollbar-thumb,
+.wb-opus-list::-webkit-scrollbar-thumb,
+.wb-opus-viewer-pre::-webkit-scrollbar-thumb {
+  background: var(--wb-gray);
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+  min-height: 20px;
+  min-width: 20px;
+}
+
+.wb-window.active .wb-listview::-webkit-scrollbar-thumb,
+.wb-window.active .wb-term-screen::-webkit-scrollbar-thumb,
+.wb-window.active .wb-doc-view::-webkit-scrollbar-thumb,
+.wb-window.active .wb-doc-edit::-webkit-scrollbar-thumb,
+.wb-window.active .wb-picker-list::-webkit-scrollbar-thumb,
+.wb-window.active .wb-dt-log::-webkit-scrollbar-thumb,
+.wb-window.active .wb-dt-dom::-webkit-scrollbar-thumb,
+.wb-window.active .wb-multiview-stage::-webkit-scrollbar-thumb,
+.wb-window.active .wb-code-side-panel::-webkit-scrollbar-thumb,
+.wb-window.active .wb-code-textarea::-webkit-scrollbar-thumb,
+.wb-window.active .wb-code-highlight::-webkit-scrollbar-thumb,
+.wb-window.active .wb-code-settings-pane::-webkit-scrollbar-thumb,
+.wb-window.active .wb-browser-settings::-webkit-scrollbar-thumb,
+.wb-window.active .wb-opus-list::-webkit-scrollbar-thumb,
+.wb-window.active .wb-opus-viewer-pre::-webkit-scrollbar-thumb {
   background: var(--wb-fill);
-  border: 1px solid var(--wb-black);
+}
+
+.wb-listview::-webkit-scrollbar-button:single-button,
+.wb-term-screen::-webkit-scrollbar-button:single-button,
+.wb-doc-view::-webkit-scrollbar-button:single-button,
+.wb-doc-edit::-webkit-scrollbar-button:single-button,
+.wb-picker-list::-webkit-scrollbar-button:single-button,
+.wb-dt-log::-webkit-scrollbar-button:single-button,
+.wb-dt-dom::-webkit-scrollbar-button:single-button,
+.wb-multiview-stage::-webkit-scrollbar-button:single-button,
+.wb-code-side-panel::-webkit-scrollbar-button:single-button,
+.wb-code-textarea::-webkit-scrollbar-button:single-button,
+.wb-code-highlight::-webkit-scrollbar-button:single-button,
+.wb-code-settings-pane::-webkit-scrollbar-button:single-button,
+.wb-browser-settings::-webkit-scrollbar-button:single-button,
+.wb-opus-list::-webkit-scrollbar-button:single-button,
+.wb-opus-viewer-pre::-webkit-scrollbar-button:single-button {
+  display: block;
+  width: 16px;
+  height: 15px;
+  background-color: var(--wb-gray);
+  background-repeat: no-repeat;
+  background-position: center;
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
+  border-right: 1px solid var(--wb-black);
+  border-bottom: 1px solid var(--wb-black);
+}
+
+.wb-window.active .wb-listview::-webkit-scrollbar-button:single-button,
+.wb-window.active .wb-term-screen::-webkit-scrollbar-button:single-button,
+.wb-window.active .wb-doc-view::-webkit-scrollbar-button:single-button,
+.wb-window.active .wb-doc-edit::-webkit-scrollbar-button:single-button,
+.wb-window.active .wb-picker-list::-webkit-scrollbar-button:single-button,
+.wb-window.active .wb-dt-log::-webkit-scrollbar-button:single-button,
+.wb-window.active .wb-dt-dom::-webkit-scrollbar-button:single-button,
+.wb-window.active .wb-multiview-stage::-webkit-scrollbar-button:single-button,
+.wb-window.active .wb-code-side-panel::-webkit-scrollbar-button:single-button,
+.wb-window.active .wb-code-textarea::-webkit-scrollbar-button:single-button,
+.wb-window.active .wb-code-highlight::-webkit-scrollbar-button:single-button,
+.wb-window.active .wb-code-settings-pane::-webkit-scrollbar-button:single-button,
+.wb-window.active .wb-browser-settings::-webkit-scrollbar-button:single-button,
+.wb-window.active .wb-opus-list::-webkit-scrollbar-button:single-button,
+.wb-window.active .wb-opus-viewer-pre::-webkit-scrollbar-button:single-button {
+  background-color: var(--wb-fill);
+}
+
+.wb-listview::-webkit-scrollbar-button:single-button:vertical:decrement,
+.wb-term-screen::-webkit-scrollbar-button:single-button:vertical:decrement,
+.wb-doc-view::-webkit-scrollbar-button:single-button:vertical:decrement,
+.wb-doc-edit::-webkit-scrollbar-button:single-button:vertical:decrement,
+.wb-picker-list::-webkit-scrollbar-button:single-button:vertical:decrement,
+.wb-dt-log::-webkit-scrollbar-button:single-button:vertical:decrement,
+.wb-dt-dom::-webkit-scrollbar-button:single-button:vertical:decrement,
+.wb-multiview-stage::-webkit-scrollbar-button:single-button:vertical:decrement,
+.wb-code-side-panel::-webkit-scrollbar-button:single-button:vertical:decrement,
+.wb-code-textarea::-webkit-scrollbar-button:single-button:vertical:decrement,
+.wb-code-highlight::-webkit-scrollbar-button:single-button:vertical:decrement,
+.wb-code-settings-pane::-webkit-scrollbar-button:single-button:vertical:decrement,
+.wb-browser-settings::-webkit-scrollbar-button:single-button:vertical:decrement,
+.wb-opus-list::-webkit-scrollbar-button:single-button:vertical:decrement,
+.wb-opus-viewer-pre::-webkit-scrollbar-button:single-button:vertical:decrement {
+  background-image: var(--wb-sb-up);
+}
+
+.wb-listview::-webkit-scrollbar-button:single-button:vertical:increment,
+.wb-term-screen::-webkit-scrollbar-button:single-button:vertical:increment,
+.wb-doc-view::-webkit-scrollbar-button:single-button:vertical:increment,
+.wb-doc-edit::-webkit-scrollbar-button:single-button:vertical:increment,
+.wb-picker-list::-webkit-scrollbar-button:single-button:vertical:increment,
+.wb-dt-log::-webkit-scrollbar-button:single-button:vertical:increment,
+.wb-dt-dom::-webkit-scrollbar-button:single-button:vertical:increment,
+.wb-multiview-stage::-webkit-scrollbar-button:single-button:vertical:increment,
+.wb-code-side-panel::-webkit-scrollbar-button:single-button:vertical:increment,
+.wb-code-textarea::-webkit-scrollbar-button:single-button:vertical:increment,
+.wb-code-highlight::-webkit-scrollbar-button:single-button:vertical:increment,
+.wb-code-settings-pane::-webkit-scrollbar-button:single-button:vertical:increment,
+.wb-browser-settings::-webkit-scrollbar-button:single-button:vertical:increment,
+.wb-opus-list::-webkit-scrollbar-button:single-button:vertical:increment,
+.wb-opus-viewer-pre::-webkit-scrollbar-button:single-button:vertical:increment {
+  background-image: var(--wb-sb-down);
+}
+
+.wb-listview::-webkit-scrollbar-button:single-button:horizontal:decrement,
+.wb-term-screen::-webkit-scrollbar-button:single-button:horizontal:decrement,
+.wb-doc-view::-webkit-scrollbar-button:single-button:horizontal:decrement,
+.wb-doc-edit::-webkit-scrollbar-button:single-button:horizontal:decrement,
+.wb-picker-list::-webkit-scrollbar-button:single-button:horizontal:decrement,
+.wb-dt-log::-webkit-scrollbar-button:single-button:horizontal:decrement,
+.wb-dt-dom::-webkit-scrollbar-button:single-button:horizontal:decrement,
+.wb-multiview-stage::-webkit-scrollbar-button:single-button:horizontal:decrement,
+.wb-code-side-panel::-webkit-scrollbar-button:single-button:horizontal:decrement,
+.wb-code-textarea::-webkit-scrollbar-button:single-button:horizontal:decrement,
+.wb-code-highlight::-webkit-scrollbar-button:single-button:horizontal:decrement,
+.wb-code-settings-pane::-webkit-scrollbar-button:single-button:horizontal:decrement,
+.wb-browser-settings::-webkit-scrollbar-button:single-button:horizontal:decrement,
+.wb-opus-list::-webkit-scrollbar-button:single-button:horizontal:decrement,
+.wb-opus-viewer-pre::-webkit-scrollbar-button:single-button:horizontal:decrement {
+  background-image: var(--wb-sb-left);
+}
+
+.wb-listview::-webkit-scrollbar-button:single-button:horizontal:increment,
+.wb-term-screen::-webkit-scrollbar-button:single-button:horizontal:increment,
+.wb-doc-view::-webkit-scrollbar-button:single-button:horizontal:increment,
+.wb-doc-edit::-webkit-scrollbar-button:single-button:horizontal:increment,
+.wb-picker-list::-webkit-scrollbar-button:single-button:horizontal:increment,
+.wb-dt-log::-webkit-scrollbar-button:single-button:horizontal:increment,
+.wb-dt-dom::-webkit-scrollbar-button:single-button:horizontal:increment,
+.wb-multiview-stage::-webkit-scrollbar-button:single-button:horizontal:increment,
+.wb-code-side-panel::-webkit-scrollbar-button:single-button:horizontal:increment,
+.wb-code-textarea::-webkit-scrollbar-button:single-button:horizontal:increment,
+.wb-code-highlight::-webkit-scrollbar-button:single-button:horizontal:increment,
+.wb-code-settings-pane::-webkit-scrollbar-button:single-button:horizontal:increment,
+.wb-browser-settings::-webkit-scrollbar-button:single-button:horizontal:increment,
+.wb-opus-list::-webkit-scrollbar-button:single-button:horizontal:increment,
+.wb-opus-viewer-pre::-webkit-scrollbar-button:single-button:horizontal:increment {
+  background-image: var(--wb-sb-right);
+}
+
+.wb-listview::-webkit-scrollbar-corner,
+.wb-term-screen::-webkit-scrollbar-corner,
+.wb-doc-view::-webkit-scrollbar-corner,
+.wb-doc-edit::-webkit-scrollbar-corner,
+.wb-picker-list::-webkit-scrollbar-corner,
+.wb-dt-log::-webkit-scrollbar-corner,
+.wb-dt-dom::-webkit-scrollbar-corner,
+.wb-multiview-stage::-webkit-scrollbar-corner,
+.wb-code-side-panel::-webkit-scrollbar-corner,
+.wb-code-textarea::-webkit-scrollbar-corner,
+.wb-code-highlight::-webkit-scrollbar-corner,
+.wb-code-settings-pane::-webkit-scrollbar-corner,
+.wb-browser-settings::-webkit-scrollbar-corner,
+.wb-opus-list::-webkit-scrollbar-corner,
+.wb-opus-viewer-pre::-webkit-scrollbar-corner {
+  background: var(--wb-gray);
+  border-top: 1px solid var(--wb-white);
+  border-left: 1px solid var(--wb-white);
 }

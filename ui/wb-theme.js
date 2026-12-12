@@ -13,7 +13,7 @@
     pointerStyle: 'amiga31',
     pointerSize: 24,
     hideMembar: false,
-    hideStripes: false,
+    hideStripes: true,
     iconSpacing: 'normal',
     clock24h: true,
     clockSeconds: true,

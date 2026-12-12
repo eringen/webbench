@@ -14,7 +14,7 @@
     dialog.className = 'wb-ereq' + (kind === 'prompt' ? ' is-input' : '');
     const title = kind === 'prompt' ? 'Input Request' : 'System Request';
     dialog.setAttribute('aria-label', title);
-    dialog.innerHTML = `<header class="wb-ereq-titlebar"><strong class="wb-ereq-drag"></strong><span class="wb-depth-mark" aria-hidden="true">▣</span></header>
+    dialog.innerHTML = `<header class="wb-ereq-titlebar"><strong class="wb-ereq-drag"></strong><span class="wb-depth-mark wb-gadget wb-gadget-depth" aria-hidden="true"><span class="wb-glyph-depth"></span></span></header>
       <form method="dialog"><div class="wb-ereq-body"><p class="wb-ereq-text"></p></div>
       <div class="wb-ereq-gadgets"><button class="wb-btn" value="ok">Ok</button></div></form>`;
     $('.wb-ereq-drag', dialog).textContent = title;
@@ -78,7 +78,7 @@
     const dialog = document.createElement('dialog');
     dialog.className = 'wb-ereq';
     dialog.setAttribute('aria-label', 'File browser');
-    dialog.innerHTML = `<header class="wb-ereq-titlebar"><strong class="wb-ereq-drag">File Browser</strong><span class="wb-depth-mark" aria-hidden="true">▣</span></header>
+    dialog.innerHTML = `<header class="wb-ereq-titlebar"><strong class="wb-ereq-drag">File Browser</strong><span class="wb-depth-mark wb-gadget wb-gadget-depth" aria-hidden="true"><span class="wb-glyph-depth"></span></span></header>
       <div class="wb-ereq-body"><output class="wb-readout wb-readout-white"></output><select class="wb-picker-list" size="12" aria-label="Drawer contents"></select></div>
       <div class="wb-ereq-gadgets"><button type="button" class="wb-btn" data-parent>Parent</button><button type="button" class="wb-btn" data-open>Open</button><button type="button" class="wb-btn" data-choose>Choose</button><button type="button" class="wb-btn" data-cancel>Cancel</button></div>`;
     const list = $('select', dialog);
@@ -175,7 +175,7 @@
     },
     'wb-close:': (_el, id) => $(`#${id}`)?.remove(),
     'wb-close-active:': () => $('.wb-window.active')?.remove(),
-    'wb-zoom:': (_el, id) => { const w = $(`#${id}`); if (w) { w.classList.toggle('zoomed'); focusWin(w); } },
+    'wb-zoom:': (_el, id) => { const w = $(`#${id}`); if (w) { w.classList.toggle('zoomed'); focusWin(w); syncWindowScrollbars(w); } },
     'wb-depth:': (el, id) => {
       const w = $(`#${id}`), ws = $$('.wb-window', el);
       if (!w || ws.length < 2) return;
@@ -255,9 +255,164 @@
   document.addEventListener('mousemove', (e) => {
     if (!drag) return;
     if (drag.move) { drag.el.style.left = `${Math.max(0, drag.l + e.clientX - drag.x)}px`; drag.el.style.top = `${Math.max(0, drag.t + e.clientY - drag.y)}px`; }
-    else { drag.el.style.width = `${Math.max(280, drag.w + e.clientX - drag.x)}px`; drag.el.style.height = `${Math.max(160, drag.h + e.clientY - drag.y)}px`; }
+    else { drag.el.style.width = `${Math.max(280, drag.w + e.clientX - drag.x)}px`; drag.el.style.height = `${Math.max(160, drag.h + e.clientY - drag.y)}px`; syncWindowScrollbars(drag.el); }
   });
   document.addEventListener('mouseup', () => { drag = null; });
+
+  /* ---------- Authentic AmigaOS 3.1 Live Proportional Window Scrollbars ---------- */
+  const wiredWindows = new WeakSet();
+  let scrollDrag = null;
+  let scrollRepeat = null;
+
+  function syncWindowScrollbars(win) {
+    if (!win) return;
+    const body = $('.wb-win-body', win);
+    if (!body) return;
+
+    const vTrack = $('[data-scroll-track="y"]', win);
+    const vKnob = $('[data-scroll-knob="y"]', win);
+    if (vTrack && vKnob) {
+      const trackH = Math.max(0, vTrack.clientHeight - 2);
+      const scrollH = Math.max(1, body.scrollHeight);
+      const viewH = Math.max(1, body.clientHeight);
+      const maxScroll = Math.max(0, scrollH - viewH);
+      if (maxScroll <= 1 || trackH <= 0) {
+        vKnob.style.top = '1px';
+        vKnob.style.height = `${Math.max(0, trackH)}px`;
+        vTrack.classList.add('is-full');
+      } else {
+        const knobH = Math.max(16, Math.min(trackH, Math.round((viewH / scrollH) * trackH)));
+        const maxTop = Math.max(0, trackH - knobH);
+        const top = Math.round((body.scrollTop / maxScroll) * maxTop);
+        vKnob.style.top = `${1 + top}px`;
+        vKnob.style.height = `${knobH}px`;
+        vTrack.classList.remove('is-full');
+      }
+    }
+
+    const hTrack = $('[data-scroll-track="x"]', win);
+    const hKnob = $('[data-scroll-knob="x"]', win);
+    if (hTrack && hKnob) {
+      const trackW = Math.max(0, hTrack.clientWidth - 2);
+      const scrollW = Math.max(1, body.scrollWidth);
+      const viewW = Math.max(1, body.clientWidth);
+      const maxScroll = Math.max(0, scrollW - viewW);
+      if (maxScroll <= 1 || trackW <= 0) {
+        hKnob.style.left = '1px';
+        hKnob.style.width = `${Math.max(0, trackW)}px`;
+        hTrack.classList.add('is-full');
+      } else {
+        const knobW = Math.max(16, Math.min(trackW, Math.round((viewW / scrollW) * trackW)));
+        const maxLeft = Math.max(0, trackW - knobW);
+        const left = Math.round((body.scrollLeft / maxScroll) * maxLeft);
+        hKnob.style.left = `${1 + left}px`;
+        hKnob.style.width = `${knobW}px`;
+        hTrack.classList.remove('is-full');
+      }
+    }
+  }
+
+  function wireWindowScrollbars(win) {
+    if (!win || wiredWindows.has(win)) return;
+    const body = $('.wb-win-body', win);
+    if (!body) return;
+    wiredWindows.add(win);
+    body.addEventListener('scroll', () => syncWindowScrollbars(win), { passive: true });
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => syncWindowScrollbars(win));
+      ro.observe(body);
+      if (body.firstElementChild) ro.observe(body.firstElementChild);
+    }
+    const mo = new MutationObserver(() => requestAnimationFrame(() => syncWindowScrollbars(win)));
+    mo.observe(body, { childList: true, subtree: true });
+    requestAnimationFrame(() => syncWindowScrollbars(win));
+  }
+
+  const stopScrollRepeat = () => {
+    if (scrollRepeat) { clearInterval(scrollRepeat.iv); clearTimeout(scrollRepeat.to); scrollRepeat = null; }
+  };
+
+  document.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    const arrow = e.target.closest('[data-scroll-dir]');
+    if (arrow) {
+      const win = arrow.closest('.wb-window');
+      const body = win && $('.wb-win-body', win);
+      if (!body) return;
+      e.preventDefault();
+      focusWin(win);
+      const dir = arrow.dataset.scrollDir;
+      const step = () => {
+        if (dir === 'up') body.scrollTop -= 28;
+        else if (dir === 'down') body.scrollTop += 28;
+        else if (dir === 'left') body.scrollLeft -= 28;
+        else if (dir === 'right') body.scrollLeft += 28;
+        syncWindowScrollbars(win);
+      };
+      step();
+      stopScrollRepeat();
+      const to = setTimeout(() => {
+        const iv = setInterval(step, 55);
+        scrollRepeat = { to: null, iv };
+      }, 280);
+      scrollRepeat = { to, iv: null };
+      return;
+    }
+
+    const knob = e.target.closest('[data-scroll-knob]');
+    if (knob) {
+      const win = knob.closest('.wb-window');
+      const body = win && $('.wb-win-body', win);
+      const track = knob.parentElement;
+      if (!body || !track) return;
+      e.preventDefault();
+      focusWin(win);
+      const axis = knob.dataset.scrollKnob;
+      scrollDrag = {
+        win, body, track, knob, axis,
+        startClient: axis === 'y' ? e.clientY : e.clientX,
+        startScroll: axis === 'y' ? body.scrollTop : body.scrollLeft
+      };
+      return;
+    }
+
+    const track = e.target.closest('[data-scroll-track]');
+    if (track) {
+      const win = track.closest('.wb-window');
+      const body = win && $('.wb-win-body', win);
+      const knobEl = $('[data-scroll-knob]', track);
+      if (!body || !knobEl) return;
+      e.preventDefault();
+      focusWin(win);
+      const r = knobEl.getBoundingClientRect();
+      if (track.dataset.scrollTrack === 'y') {
+        if (e.clientY < r.top) body.scrollTop -= Math.max(40, body.clientHeight - 24);
+        else if (e.clientY > r.bottom) body.scrollTop += Math.max(40, body.clientHeight - 24);
+      } else {
+        if (e.clientX < r.left) body.scrollLeft -= Math.max(40, body.clientWidth - 24);
+        else if (e.clientX > r.right) body.scrollLeft += Math.max(40, body.clientWidth - 24);
+      }
+      syncWindowScrollbars(win);
+    }
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (!scrollDrag) return;
+    const { win, body, track, knob, axis, startClient, startScroll } = scrollDrag;
+    if (axis === 'y') {
+      const maxScroll = Math.max(0, body.scrollHeight - body.clientHeight);
+      const maxTravel = Math.max(1, (track.clientHeight - 2) - knob.offsetHeight);
+      body.scrollTop = startScroll + ((e.clientY - startClient) / maxTravel) * maxScroll;
+    } else {
+      const maxScroll = Math.max(0, body.scrollWidth - body.clientWidth);
+      const maxTravel = Math.max(1, (track.clientWidth - 2) - knob.offsetWidth);
+      body.scrollLeft = startScroll + ((e.clientX - startClient) / maxTravel) * maxScroll;
+    }
+    syncWindowScrollbars(win);
+  });
+
+  document.addEventListener('mouseup', () => { scrollDrag = null; stopScrollRepeat(); });
+  window.addEventListener('blur', () => { scrollDrag = null; stopScrollRepeat(); });
 
   const tickClocks = () => {
     const now = new Date(), s = now.getSeconds(), m = now.getMinutes(), h = now.getHours();
@@ -296,9 +451,13 @@
         focusWin(w);
         $('.wb-term-screen', w)?.focus();
       }
+      wireWindowScrollbars(w);
+      syncWindowScrollbars(w);
     }
     tickClocks();
   });
+
+  $$('.wb-window').forEach(wireWindowScrollbars);
 
   $$('[data-theme-toggle]').forEach((b) => b.setAttribute('aria-checked', String(document.documentElement.dataset.theme === 'dark')));
 
