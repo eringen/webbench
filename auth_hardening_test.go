@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"os/user"
 	"strconv"
 	"strings"
 	"testing"
@@ -144,6 +145,24 @@ func TestLoginCSRFTemplateRejectsNonHexCookie(t *testing.T) {
 	serveLoginPageWithCSRF(w, r, []byte(csrfMetaPlaceholder))
 	if strings.Contains(w.Body.String(), "<script>") {
 		t.Fatal("untrusted cookie inserted into login HTML")
+	}
+}
+
+func TestLoginDoesNotAcceptCredentialsInURL(t *testing.T) {
+	old := credentialVerifier
+	defer func() { credentialVerifier = old }()
+	called := false
+	credentialVerifier = func(username, password string) (*user.User, error) { called = true; return nil, fmt.Errorf("rejected") }
+	mux := http.NewServeMux()
+	mountAuthEndpoints(mux, "")
+	r := loopbackReq(http.MethodPost, "/api/auth/login?username=owner&password=secret", "")
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Origin", "http://127.0.0.1:8080")
+	r.Header.Set(csrfHeaderName, strings.Repeat("a", 64))
+	r.AddCookie(&http.Cookie{Name: loginCSRFCookieName, Value: strings.Repeat("a", 64)})
+	mux.ServeHTTP(httptest.NewRecorder(), r)
+	if called {
+		t.Fatal("credentials in URL reached verifier")
 	}
 }
 

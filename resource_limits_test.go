@@ -132,3 +132,13 @@ func TestShellCapacityBeforeProcessCreation(t *testing.T) {
 		t.Fatal("terminal limit allowed another process")
 	}
 }
+
+func TestLimitedBufferConsumesFullWrite(t *testing.T) {
+	buf := &limitedBuffer{max: 3}
+	if n, err := buf.Write([]byte("12345")); n != 5 || err != nil {
+		t.Fatalf("incorrect writer result: %d %v", n, err)
+	}
+	if buf.String() != "123" {
+		t.Fatal("buffer exceeded limit")
+	}
+}

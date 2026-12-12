@@ -348,7 +348,7 @@ func clearBrowserDataAndCache(root string) error {
 
 func loadStoredCookiesLocked(root string) []storedCookie {
 	p, _ := ensureBrowserStorage(root)
-	data, err := os.ReadFile(p.CookiesFile)
+	data, err := readRegularFile(p.CookiesFile, 16*1024*1024)
 	if err != nil {
 		return nil
 	}
@@ -359,6 +359,15 @@ func loadStoredCookiesLocked(root string) []storedCookie {
 	now := time.Now()
 	var live []storedCookie
 	for _, c := range all {
+		if !c.HostOnly {
+			suffix, _ := publicsuffix.PublicSuffix(c.Domain)
+			if suffix == c.Domain {
+				continue
+			}
+		}
+		if len(c.Name)+len(c.Value) > 4096 || len(live) >= 3000 {
+			continue
+		}
 		if !c.Expires.IsZero() && c.Expires.Before(now) {
 			continue
 		}
@@ -383,7 +392,7 @@ func saveStoredCookiesLocked(root string, cookies []storedCookie) {
 		return
 	}
 	b, _ := json.MarshalIndent(cookies, "", "  ")
-	_ = os.WriteFile(p.CookiesFile, append(b, '\n'), 0600)
+	_ = writeMetadataFile(p.CookiesFile, append(b, '\n'), 0600)
 }
 
 func cookieMatchesURL(c storedCookie, u *url.URL) bool {

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -152,5 +153,22 @@ func TestProxyCookieScope(t *testing.T) {
 	child, _ := url.Parse("https://attacker.example.com/account/settings")
 	if len(cookiesForUpstreamURL(root, child)) != 1 {
 		t.Error("valid path cookie missing")
+	}
+}
+
+func TestStoredCookieScopeAndPermissions(t *testing.T) {
+	root := t.TempDir()
+	saveStoredCookiesLocked(root, []storedCookie{{Name: "legacy", Value: "x", Domain: "com", Path: "/"}})
+	if got := loadStoredCookies(root); len(got) != 0 {
+		t.Fatal("legacy public-suffix cookie survived upgrade")
+	}
+	p := projectBrowserPaths(root)
+	if err := os.Chmod(p.CookiesFile, 0644); err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse("https://example.com/")
+	storeUpstreamCookies(root, u, []*http.Cookie{{Name: "session", Value: "x"}})
+	if st, err := os.Stat(p.CookiesFile); err != nil || st.Mode().Perm() != 0600 {
+		t.Fatalf("cookie file permissions not protected: %v %v", st, err)
 	}
 }

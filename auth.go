@@ -631,7 +631,7 @@ func verifyPreLoginCSRF(r *http.Request) bool {
 	}
 	got := r.Header.Get(csrfHeaderName)
 	if got == "" {
-		got = r.FormValue("csrf_token")
+		got = r.PostForm.Get("csrf_token")
 	}
 	if len(got) != 64 {
 		return false
@@ -683,8 +683,8 @@ func mountAuthEndpoints(mux *http.ServeMux, fsFile string) {
 			return
 		}
 
-		username := strings.TrimSpace(r.FormValue("username"))
-		password := r.FormValue("password")
+		username := strings.TrimSpace(r.PostForm.Get("username"))
+		password := r.PostForm.Get("password")
 		ip := clientIP(r)
 
 		// Reserve rate-limit slot atomically BEFORE spawning any authentication worker

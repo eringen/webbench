@@ -255,6 +255,7 @@ type limitedBuffer struct {
 }
 
 func (l *limitedBuffer) Write(p []byte) (int, error) {
+	originalLen := len(p)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	rem := l.max - l.buf.Len()
@@ -265,7 +266,7 @@ func (l *limitedBuffer) Write(p []byte) (int, error) {
 			l.buf.Write(p)
 		}
 	}
-	return len(p), nil
+	return originalLen, nil
 }
 
 func (l *limitedBuffer) String() string {
