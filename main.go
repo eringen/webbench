@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -44,7 +45,7 @@ var (
 	pageSizeRe = regexp.MustCompile(`page size of (\d+) bytes`)
 
 	fsMu     sync.Mutex
-	showDots bool
+	showDots atomic.Bool
 
 	watchMu       sync.Mutex
 	watchedDirs   = map[string]bool{}
@@ -94,8 +95,9 @@ func main() {
 	provisionOnly := flag.Bool("provision-fish", false, "Download/setup project-local portable fish in ./fish and exit")
 	provisionChromium := flag.Bool("provision-chromium", false, "Download/setup portable Chrome for Testing in ./chromium/runtime and exit")
 	flag.StringVar(&projectRoot, "project", projectRoot, "Project root directory holding ./fish/{runtime,config,data,cache}")
-	flag.BoolVar(&showDots, "dotfiles", false, "Include hidden dotfiles in drawers")
+	dotfilesFlag := flag.Bool("dotfiles", false, "Include hidden dotfiles in drawers")
 	flag.Parse()
+	showDots.Store(*dotfilesFlag)
 
 	if err := configureTrustedProxies(*trustedProxies); err != nil {
 		log.Fatalf("security config error: %v", err)
@@ -585,7 +587,7 @@ func performFSOp(op, targetPath, name string, body []byte) (string, error) {
 		parent := filepath.Dir(targetPath)
 		watchDir(parent)
 		dst := filepath.Join(parent, name)
-		if _, err := os.Stat(dst); err == nil {
+		if _, err := os.Lstat(dst); err == nil {
 			return "", fmt.Errorf("%q already exists", name)
 		}
 		if err := os.Rename(targetPath, dst); err != nil {
@@ -963,7 +965,7 @@ func writeDirEntries(b *strings.Builder, dirPath string, level int) {
 	var list []item
 	for _, e := range entries {
 		name := e.Name()
-		if !showDots && strings.HasPrefix(name, ".") {
+		if !showDots.Load() && strings.HasPrefix(name, ".") {
 			continue
 		}
 		info, err := e.Info()

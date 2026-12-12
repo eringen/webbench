@@ -523,6 +523,9 @@ func executeWBOpusOp(req wbOpusOpRequest) (*wbOpusOpResponse, bool, error) {
 			return nil, false, err
 		}
 		dst := filepath.Join(filepath.Dir(src), name)
+		if _, err := os.Lstat(dst); err == nil {
+			return nil, false, fmt.Errorf("%q already exists", name)
+		}
 		if err := os.Rename(src, dst); err != nil {
 			return nil, false, err
 		}
@@ -610,6 +613,9 @@ func executeWBOpusOp(req wbOpusOpRequest) (*wbOpusOpResponse, bool, error) {
 			}
 			if src == "/" || src == string(os.PathSeparator) {
 				return nil, deleted > 0, errors.New("refusing to delete root filesystem /")
+			}
+			if home, err := os.UserHomeDir(); err == nil && home != "" && src == filepath.Clean(home) {
+				return nil, deleted > 0, errors.New("refusing to delete user home drawer")
 			}
 			if err := os.RemoveAll(src); err != nil {
 				return nil, deleted > 0, err

@@ -441,7 +441,7 @@ func generateNixOSConfig(cfg nixosGUIConfig, standalone bool) string {
 
 func validateNixFilename(name string) (string, error) {
 	name = strings.TrimSpace(name)
-	if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
+	if name == "" || strings.ContainsAny(name, `/\;|:`+"\x00\r\n") || name == "." || name == ".." || strings.HasPrefix(name, "-") {
 		return "", errors.New("invalid filename")
 	}
 	if !strings.HasSuffix(name, ".nix") {
@@ -673,12 +673,12 @@ func nixosActionSaveGUI(andRebuild bool) wbui.ActionFunc {
 		}
 		fullPath := filepath.Join(cfgDir, targetFile)
 		rendered := generateNixOSConfig(cfg, targetFile == "configuration.nix")
-		if err := os.WriteFile(fullPath, []byte(rendered), 0644); err != nil {
+		if err := writeRegularFile(fullPath, []byte(rendered)); err != nil {
 			st.Error = "Failed to write " + fullPath + ": " + err.Error()
 			return renderNixOSApp(r.Context(), st)
 		}
 		st.Notice = "Saved " + fullPath
-		wbui.SetTrigger(w, "status text: Saved NixOS config "+targetFile)
+		wbui.SetTrigger(w, "status text: Saved NixOS config "+wbui.SanitizeTriggerArg(targetFile))
 		if andRebuild {
 			if !isNixOSHost() {
 				st.Error = "Saved config, but NixOS not detected (/etc/NIXOS not found) — skipping nixos-rebuild."
@@ -715,12 +715,12 @@ func nixosActionSaveFile(w http.ResponseWriter, r *http.Request) wbui.Node {
 	// Browser-native application/x-www-form-urlencoded encodes textarea line breaks as CRLF;
 	// normalize to LF before writing POSIX/NixOS configuration files.
 	content := strings.ReplaceAll(r.FormValue("content"), "\r\n", "\n")
-	if err := os.WriteFile(fullPath, []byte(content), 0644); err != nil {
+	if err := writeRegularFile(fullPath, []byte(content)); err != nil {
 		st.Error = "Failed to save " + filename + ": " + err.Error()
 		return renderNixOSApp(r.Context(), st)
 	}
 	st.Notice = "Saved " + fullPath
-	wbui.SetTrigger(w, "status text: Saved "+filename)
+	wbui.SetTrigger(w, "status text: Saved "+wbui.SanitizeTriggerArg(filename))
 	return renderNixOSApp(r.Context(), st)
 }
 

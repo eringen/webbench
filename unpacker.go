@@ -49,6 +49,10 @@ func pickerHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "GET required", 405)
 		return
 	}
+	if sess := sessionFromRequest(r); sess == nil || sess.UID != strconv.Itoa(os.Geteuid()) {
+		http.Error(w, "Forbidden", 403)
+		return
+	}
 	dir := r.URL.Query().Get("path")
 	if dir == "" {
 		dir, _ = os.UserHomeDir()
@@ -117,24 +121,45 @@ func unpackHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func unpackArchive(source, root string) ([]string, error) {
-	st, err := os.Stat(source)
-	if err != nil {
-		return nil, err
+type boundedReader struct {
+	r         io.Reader
+	remaining int64
+	err       error
+}
+
+func (b *boundedReader) Read(p []byte) (int, error) {
+	if b.remaining <= 0 {
+		var probe [1]byte
+		n, err := b.r.Read(probe[:])
+		if n > 0 {
+			return 0, b.err
+		}
+		return 0, err
 	}
-	if !st.Mode().IsRegular() {
+	if int64(len(p)) > b.remaining {
+		p = p[:b.remaining]
+	}
+	n, err := b.r.Read(p)
+	b.remaining -= int64(n)
+	return n, err
+}
+
+func unpackArchive(source, root string) ([]string, error) {
+	f, err := openRegularFile(source)
+	if err != nil {
 		return nil, errors.New("select a regular archive file")
 	}
-	f, err := os.Open(source)
+	defer f.Close()
+	st, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	const maxArchiveBytes int64 = 512 << 20
 	var names []string
-	remaining := int64(512 << 20)
+	remaining := maxArchiveBytes
 	entry := func(name string, dir bool, r io.Reader, size int64) error {
 		name = strings.TrimSuffix(name, "/")
-		if !filepath.IsLocal(name) || len(name) > 4096 || len(names) >= 10000 {
+		if name == "." || !filepath.IsLocal(name) || len(name) > 4096 || len(names) >= 10000 {
 			return errors.New("invalid archive path or too many entries")
 		}
 		names = append(names, name)
@@ -179,6 +204,9 @@ func unpackArchive(source, root string) ([]string, error) {
 			if !v.Mode().IsRegular() && !v.FileInfo().IsDir() {
 				return nil, errors.New("unsupported special archive member")
 			}
+			if !v.FileInfo().IsDir() && v.UncompressedSize64 > uint64(remaining) {
+				return nil, errors.New("archive exceeds 512 MiB")
+			}
 			rd, err := v.Open()
 			if err != nil {
 				return nil, err
@@ -198,10 +226,10 @@ func unpackArchive(source, root string) ([]string, error) {
 			return nil, err
 		}
 		defer g.Close()
-		reader = g
+		reader = &boundedReader{r: g, remaining: maxArchiveBytes + (1 << 20), err: errors.New("archive exceeds 512 MiB")}
 		if !strings.HasSuffix(lower, ".tar.gz") && !strings.HasSuffix(lower, ".tgz") {
 			name := filepath.Base(source)
-			err = entry(name[:len(name)-3], false, g, -1)
+			err = entry(name[:len(name)-3], false, reader, -1)
 			return names, err
 		}
 	} else if !strings.HasSuffix(lower, ".tar") {
@@ -218,6 +246,9 @@ func unpackArchive(source, root string) ([]string, error) {
 		}
 		if h.Typeflag != tar.TypeDir && h.Typeflag != tar.TypeReg {
 			return nil, errors.New("unsupported special archive member")
+		}
+		if h.Size < 0 {
+			return nil, errors.New("invalid archive member size")
 		}
 		if err = entry(h.Name, h.Typeflag == tar.TypeDir, tr, h.Size); err != nil {
 			return nil, err

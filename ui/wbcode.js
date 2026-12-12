@@ -17,7 +17,7 @@
 
   const TOKEN_RE = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|#[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\b(package|import|func|return|if|else|for|range|switch|case|default|type|struct|interface|var|const|defer|go|chan|select|map|nil|true|false|let|in|with|inherit|rec|function|class|async|await|try|catch|finally|throw|new|export|from|def|elif|pass|fn|pub|mut|impl|match|use|end|set|begin|while|break|continue)\b|\b(\d+(?:\.\d+)?)\b/g;
 
-  const escHTML = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const escHTML = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
   const detectLang = (path) => {
     const base = (path || '').split('/').pop() || '';

@@ -95,3 +95,38 @@ func TestGadToolsWidgetsAndRegistry(t *testing.T) {
 		t.Fatalf("unexpected filesystem.md drawer:\n%s", md.String())
 	}
 }
+
+func TestConfirmSanitizationAndActionBodyLimit(t *testing.T) {
+	expr := Confirm("desktop", "Kill foo; status post: /api/fs/op?op=delete | evil\nline?", "wbtask-root post: /ok apply: inner")
+	if strings.Contains(expr, ";") {
+		t.Fatalf("Confirm leaked semicolon delimiter: %q", expr)
+	}
+	if strings.Count(expr, "|") != 1 {
+		t.Fatalf("Confirm leaked extra pipe delimiter: %q", expr)
+	}
+	if strings.ContainsAny(expr, "\r\n") {
+		t.Fatalf("Confirm leaked newline: %q", expr)
+	}
+
+	reg := NewRegistry()
+	reg.Register(&App{
+		ID:   "big",
+		Name: "Big",
+		Actions: map[string]ActionFunc{
+			"submit": func(w http.ResponseWriter, r *http.Request) Node {
+				return Text("ok")
+			},
+		},
+	})
+	mux := http.NewServeMux()
+	reg.Mount(mux, "/api/apps")
+
+	oversized := "x=" + strings.Repeat("a", (4<<20)+1024)
+	req := httptest.NewRequest(http.MethodPost, "/api/apps/big/submit", strings.NewReader(oversized))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413 for oversized action body, got %d (%s)", rec.Code, rec.Body.String())
+	}
+}

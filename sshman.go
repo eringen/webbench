@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -31,7 +32,10 @@ import (
 
 const sshReceiver = "wb-ssh-content"
 
-var sshSafeNameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$`)
+var (
+	sshSafeNameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$`)
+	sshAuthKeysMu sync.Mutex
+)
 
 type sshKeyEntry struct {
 	Name        string
@@ -191,7 +195,7 @@ func generateSSHKeyPair(keyType, comment, passphrase string) (privPEM []byte, pu
 		return nil, nil, "", fmt.Errorf("unsupported key type %q", keyType)
 	}
 
-	comment = strings.ReplaceAll(strings.TrimSpace(comment), "\n", " ")
+	comment = strings.TrimSpace(strings.NewReplacer("\r", " ", "\n", " ").Replace(comment))
 	var block *pem.Block
 	if passphrase != "" {
 		block, err = ssh.MarshalPrivateKeyWithPassphrase(privKey, comment, []byte(passphrase))
@@ -382,17 +386,39 @@ func appendAuthorizedKey(pubLine string) error {
 	if pubLine == "" {
 		return errors.New("public key is empty")
 	}
-	if _, _, _, _, err := ssh.ParseAuthorizedKey([]byte(pubLine)); err != nil {
+	if strings.ContainsAny(pubLine, "\r\n") {
+		return errors.New("public key must be a single line")
+	}
+	pubKey, comment, options, rest, err := ssh.ParseAuthorizedKey([]byte(pubLine))
+	if err != nil {
 		return fmt.Errorf("invalid OpenSSH public key: %w", err)
 	}
+	if len(options) > 0 {
+		return errors.New("authorized_keys options are not permitted")
+	}
+	if len(bytes.TrimSpace(rest)) > 0 {
+		return errors.New("only a single OpenSSH public key may be added at a time")
+	}
+	canonical := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pubKey)))
+	comment = strings.TrimSpace(strings.NewReplacer("\r", " ", "\n", " ").Replace(comment))
+	if comment != "" {
+		canonical += " " + comment
+	}
+
+	sshAuthKeysMu.Lock()
+	defer sshAuthKeysMu.Unlock()
+
 	base := sshBaseDir()
 	if err := os.MkdirAll(base, 0700); err != nil {
 		return err
 	}
 	akPath := filepath.Join(base, "authorized_keys")
+	if info, err := os.Lstat(akPath); err == nil && !info.Mode().IsRegular() {
+		return errors.New("authorized_keys must be a regular file")
+	}
 	existing, _ := os.ReadFile(akPath)
 	for _, line := range strings.Split(string(existing), "\n") {
-		if strings.TrimSpace(line) == pubLine {
+		if strings.TrimSpace(line) == canonical || strings.TrimSpace(line) == pubLine {
 			return errors.New("key is already present in authorized_keys")
 		}
 	}
@@ -401,12 +427,18 @@ func appendAuthorizedKey(pubLine string) error {
 	if len(existing) > 0 && !bytes.HasSuffix(existing, []byte("\n")) {
 		buf.WriteByte('\n')
 	}
-	buf.WriteString(pubLine + "\n")
-	return os.WriteFile(akPath, buf.Bytes(), 0600)
+	buf.WriteString(canonical + "\n")
+	return writeMetadataFile(akPath, buf.Bytes(), 0600)
 }
 
 func removeAuthorizedKeyLine(lineIdx int) error {
+	sshAuthKeysMu.Lock()
+	defer sshAuthKeysMu.Unlock()
+
 	akPath := filepath.Join(sshBaseDir(), "authorized_keys")
+	if info, err := os.Lstat(akPath); err == nil && !info.Mode().IsRegular() {
+		return errors.New("authorized_keys must be a regular file")
+	}
 	data, err := os.ReadFile(akPath)
 	if err != nil {
 		return err
@@ -420,7 +452,7 @@ func removeAuthorizedKeyLine(lineIdx int) error {
 	if out != "" {
 		out += "\n"
 	}
-	return os.WriteFile(akPath, []byte(out), 0600)
+	return writeMetadataFile(akPath, []byte(out), 0600)
 }
 
 // ---------- SSH Service Status & Sudo Activation ----------
@@ -494,10 +526,10 @@ func runSudoSSHService(ctx context.Context, action, password string) (string, er
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	// -S reads password from stdin, -p "" suppresses prompt text, -k forces fresh auth if password provided
-	sudoArgs := []string{"-S", "-p", ""}
+	// -k forces fresh auth when a password is supplied; -S reads from stdin; -p "" suppresses prompt text.
+	sudoArgs := []string{"-k", "-S", "-p", "", "--"}
 	if password == "" {
-		sudoArgs = []string{"-n"}
+		sudoArgs = []string{"-n", "--"}
 	}
 	sudoArgs = append(sudoArgs, serviceArgs...)
 	cmd := exec.CommandContext(ctx, "sudo", sudoArgs...)
@@ -561,12 +593,38 @@ func sshActionCreateKey(w http.ResponseWriter, r *http.Request) wbui.Node {
 		st.Error = "Key generation failed: " + err.Error()
 		return renderSSHManager(r.Context(), st)
 	}
-	if err := os.WriteFile(privPath, privPEM, 0600); err != nil {
+	privFile, err := os.OpenFile(privPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
 		st.Error = "Failed to write private key: " + err.Error()
 		return renderSSHManager(r.Context(), st)
 	}
-	if err := os.WriteFile(pubPath, pubAuth, 0644); err != nil {
+	if _, err := privFile.Write(privPEM); err != nil {
+		_ = privFile.Close()
 		_ = os.Remove(privPath)
+		st.Error = "Failed to write private key: " + err.Error()
+		return renderSSHManager(r.Context(), st)
+	}
+	if err := privFile.Close(); err != nil {
+		_ = os.Remove(privPath)
+		st.Error = "Failed to write private key: " + err.Error()
+		return renderSSHManager(r.Context(), st)
+	}
+	pubFile, err := os.OpenFile(pubPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+	if err != nil {
+		_ = os.Remove(privPath)
+		st.Error = "Failed to write public key: " + err.Error()
+		return renderSSHManager(r.Context(), st)
+	}
+	if _, err := pubFile.Write(pubAuth); err != nil {
+		_ = pubFile.Close()
+		_ = os.Remove(privPath)
+		_ = os.Remove(pubPath)
+		st.Error = "Failed to write public key: " + err.Error()
+		return renderSSHManager(r.Context(), st)
+	}
+	if err := pubFile.Close(); err != nil {
+		_ = os.Remove(privPath)
+		_ = os.Remove(pubPath)
 		st.Error = "Failed to write public key: " + err.Error()
 		return renderSSHManager(r.Context(), st)
 	}
@@ -574,7 +632,7 @@ func sshActionCreateKey(w http.ResponseWriter, r *http.Request) wbui.Node {
 	st.Tab = "keys"
 	st.InspectID = relID
 	st.Notice = fmt.Sprintf("Created %s key %s (%s)", keyType, relID, fp)
-	wbui.SetTrigger(w, "status text: Generated SSH key "+name)
+	wbui.SetTrigger(w, "status text: Generated SSH key "+wbui.SanitizeTriggerArg(name))
 	return renderSSHManager(r.Context(), st)
 }
 
@@ -595,7 +653,7 @@ func sshActionDeleteKey(w http.ResponseWriter, r *http.Request) wbui.Node {
 		return renderSSHManager(r.Context(), st)
 	}
 	st.Notice = "Deleted SSH key " + relID
-	wbui.SetTrigger(w, "status text: Deleted SSH key "+relID)
+	wbui.SetTrigger(w, "status text: Deleted SSH key "+wbui.SanitizeTriggerArg(relID))
 	return renderSSHManager(r.Context(), st)
 }
 
@@ -668,7 +726,7 @@ func sshActionService(w http.ResponseWriter, r *http.Request) wbui.Node {
 		st.Error = fmt.Sprintf("SSH %s failed: %v", action, err)
 	} else {
 		st.Notice = fmt.Sprintf("SSH service %s completed via sudo.", action)
-		wbui.SetTrigger(w, "status text: SSH service "+action+" completed")
+		wbui.SetTrigger(w, "status text: SSH service "+wbui.SanitizeTriggerArg(action)+" completed")
 	}
 	return renderSSHManager(r.Context(), st)
 }

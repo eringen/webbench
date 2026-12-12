@@ -98,7 +98,18 @@ func renderDocker(ctx context.Context, selected, notice string) wbui.Node {
 	if err != nil {
 		return wbui.AlertBanner(err.Error())
 	}
-	if selected == "" {
+	if selected != "" {
+		found := false
+		for _, item := range contexts {
+			if item.Name == selected {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return wbui.AlertBanner("Unknown Docker context: " + selected)
+		}
+	} else {
 		for _, item := range contexts {
 			if item.Current {
 				selected = item.Name

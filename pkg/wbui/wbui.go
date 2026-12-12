@@ -3,6 +3,7 @@
 package wbui
 
 import (
+	"errors"
 	"fmt"
 	"html"
 	"net/http"
@@ -65,9 +66,22 @@ func Submit(outReceiver, formID, endpoint string) string {
 	return fmt.Sprintf("%s post: %s with: %s apply: inner", outReceiver, endpoint, formID)
 }
 
+// SanitizeTriggerArg strips talkDOM message delimiters and control characters
+// from untrusted text interpolated into talkDOM expressions or trigger headers.
+func SanitizeTriggerArg(s string) string {
+	r := strings.NewReplacer(
+		":", " -",
+		";", " ",
+		"|", " ",
+		"\r", " ",
+		"\n", " ",
+	)
+	return strings.TrimSpace(r.Replace(s))
+}
+
 // Confirm gates a talkDOM message chain behind a native confirmation prompt.
 func Confirm(receiver, prompt, next string) string {
-	cleanPrompt := strings.ReplaceAll(prompt, ":", " -")
+	cleanPrompt := SanitizeTriggerArg(prompt)
 	return fmt.Sprintf("%s confirm: %s | %s", receiver, cleanPrompt, next)
 }
 
@@ -83,7 +97,17 @@ func SetTrigger(w http.ResponseWriter, chains ...string) {
 	if len(chains) == 0 {
 		return
 	}
-	w.Header().Set("X-TalkDOM-Trigger", strings.Join(chains, "; "))
+	clean := make([]string, 0, len(chains))
+	for _, c := range chains {
+		c = strings.TrimSpace(strings.NewReplacer("\r", " ", "\n", " ").Replace(c))
+		if c != "" {
+			clean = append(clean, c)
+		}
+	}
+	if len(clean) == 0 {
+		return
+	}
+	w.Header().Set("X-TalkDOM-Trigger", strings.Join(clean, "; "))
 }
 
 // ---------- Layout & Container Builders ----------
@@ -399,6 +423,14 @@ type WindowSpec struct {
 	Body          Node
 }
 
+const (
+	scrollUpSVG    = `<svg class="wb-arrow-svg" viewBox="0 0 11 8" shape-rendering="crispEdges" aria-hidden="true"><rect x="5" y="1" width="1" height="2"/><rect x="4" y="2" width="3" height="2"/><rect x="3" y="3" width="2" height="2"/><rect x="6" y="3" width="2" height="2"/><rect x="2" y="4" width="2" height="2"/><rect x="7" y="4" width="2" height="2"/><rect x="1" y="5" width="2" height="2"/><rect x="8" y="5" width="2" height="2"/></svg>`
+	scrollDownSVG  = `<svg class="wb-arrow-svg" viewBox="0 0 11 8" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="1" width="2" height="2"/><rect x="8" y="1" width="2" height="2"/><rect x="2" y="2" width="2" height="2"/><rect x="7" y="2" width="2" height="2"/><rect x="3" y="3" width="2" height="2"/><rect x="6" y="3" width="2" height="2"/><rect x="4" y="4" width="3" height="2"/><rect x="5" y="5" width="1" height="2"/></svg>`
+	scrollLeftSVG  = `<svg class="wb-arrow-svg" viewBox="0 0 8 11" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="5" width="2" height="1"/><rect x="2" y="4" width="2" height="3"/><rect x="3" y="3" width="2" height="2"/><rect x="3" y="6" width="2" height="2"/><rect x="4" y="2" width="2" height="2"/><rect x="4" y="7" width="2" height="2"/><rect x="5" y="1" width="2" height="2"/><rect x="5" y="8" width="2" height="2"/></svg>`
+	scrollRightSVG = `<svg class="wb-arrow-svg" viewBox="0 0 8 11" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="1" width="2" height="2"/><rect x="1" y="8" width="2" height="2"/><rect x="2" y="2" width="2" height="2"/><rect x="2" y="7" width="2" height="2"/><rect x="3" y="3" width="2" height="2"/><rect x="3" y="6" width="2" height="2"/><rect x="4" y="4" width="2" height="3"/><rect x="5" y="5" width="2" height="1"/></svg>`
+	resizeTriSVG   = `<svg class="wb-resize-svg" viewBox="0 0 12 10" shape-rendering="crispEdges" aria-hidden="true"><path class="wb-rs-stroke" d="M9 1h2v8H1V7h2V6h1V5h1V4h1V3h1V2h2z"/><path class="wb-rs-fill" d="M9 2h1v6H3V7h1V6h1V5h1V4h1V3h2z"/></svg>`
+)
+
 // Window renders a complete AmigaOS 3.1 Intuition floating window with Close, Zoom,
 // Depth, Scrollbar, and Resize gadgets wired declaratively to talkDOM.
 func Window(spec WindowSpec) Node {
@@ -425,23 +457,33 @@ func Window(spec WindowSpec) Node {
 	return Raw(fmt.Sprintf(
 		`<article class="wb-window active" id="%s" data-key="%s" data-path="%s" data-parent="%s" data-realpath="%s" data-refresh-target="%s" data-refresh-url="%s" data-refresh-mode="%s" style="width:%dpx;height:%dpx">`+
 			`<header class="wb-win-titlebar">`+
-			`<button type="button" class="wb-gadget" title="Close" aria-label="Close" sender="windows wb-close: %s"><span class="wb-glyph-close"></span></button>`+
+			`<button type="button" class="wb-gadget wb-gadget-close" title="Close" aria-label="Close" sender="windows wb-close: %s"><span class="wb-glyph-close"></span></button>`+
 			`<div class="wb-win-drag" data-drag="%s"><span class="wb-win-title">%s</span><span class="wb-win-stripes" aria-hidden="true"></span></div>`+
-			`<button type="button" class="wb-gadget" title="Zoom" aria-label="Zoom" sender="windows wb-zoom: %s"><span class="wb-glyph-zoom"></span></button>`+
-			`<button type="button" class="wb-gadget" title="Depth" aria-label="Depth" sender="windows wb-depth: %s"><span class="wb-glyph-depth"></span></button>`+
+			`<button type="button" class="wb-gadget wb-gadget-zoom" title="Zoom" aria-label="Zoom" sender="windows wb-zoom: %s"><span class="wb-glyph-zoom"></span></button>`+
+			`<button type="button" class="wb-gadget wb-gadget-depth" title="Depth" aria-label="Depth" sender="windows wb-depth: %s"><span class="wb-glyph-depth"></span></button>`+
 			`</header>`+
 			`<div class="wb-win-frame">`+
 			`<div class="wb-win-leftborder"></div>`+
 			`<div class="wb-win-main">%s<div class="wb-win-body %s" receiver="body-%s">%s</div></div>`+
-			`<div class="wb-win-rightrail" aria-hidden="true"><div class="wb-scroll-track"><div class="wb-scroll-knob"></div></div><div class="wb-scroll-arrow">&#9650;</div><div class="wb-scroll-arrow">&#9660;</div></div>`+
+			`<div class="wb-win-rightrail" data-vscroll="%s">`+
+			`<div class="wb-scroll-track" data-scroll-track="y"><div class="wb-scroll-knob" data-scroll-knob="y"></div></div>`+
+			`<button type="button" class="wb-scroll-arrow" data-scroll-dir="up" tabindex="-1" aria-label="Scroll Up">`+scrollUpSVG+`</button>`+
+			`<button type="button" class="wb-scroll-arrow" data-scroll-dir="down" tabindex="-1" aria-label="Scroll Down">`+scrollDownSVG+`</button>`+
 			`</div>`+
-			`<footer class="wb-win-bottombar"><div class="wb-hscroll-track" aria-hidden="true"><div class="wb-hscroll-knob"></div></div><div class="wb-resize-handle" data-resize="%s" title="Resize"></div></footer>`+
+			`</div>`+
+			`<footer class="wb-win-bottombar" data-hscroll="%s">`+
+			`<div class="wb-hscroll-track" data-scroll-track="x"><div class="wb-hscroll-knob" data-scroll-knob="x"></div></div>`+
+			`<button type="button" class="wb-hscroll-arrow" data-scroll-dir="left" tabindex="-1" aria-label="Scroll Left">`+scrollLeftSVG+`</button>`+
+			`<button type="button" class="wb-hscroll-arrow" data-scroll-dir="right" tabindex="-1" aria-label="Scroll Right">`+scrollRightSVG+`</button>`+
+			`<div class="wb-resize-handle" data-resize="%s" title="Resize">`+resizeTriSVG+`</div>`+
+			`</footer>`+
 			`</article>`,
 		esc(id), esc(spec.Key), esc(spec.Path), esc(spec.ParentPath), esc(spec.RealPath),
 		esc(spec.RefreshTarget), esc(spec.RefreshURL), esc(spec.RefreshMode),
 		spec.Width, spec.Height,
 		esc(id), esc(id), esc(spec.Title), esc(id), esc(id),
 		subbar, esc(spec.BodyClass), esc(id), renderAll([]Node{spec.Body}), esc(id),
+		esc(id), esc(id),
 	))
 }
 
@@ -595,7 +637,17 @@ func (reg *Registry) Mount(mux *http.ServeMux, prefix string) {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		_ = r.ParseForm()
+		const maxActionFormBytes = 4 << 20
+		r.Body = http.MaxBytesReader(w, r.Body, maxActionFormBytes)
+		if err := r.ParseForm(); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+				return
+			}
+			http.Error(w, "invalid form body", http.StatusBadRequest)
+			return
+		}
 		node := fn(w, r)
 		if node != nil {
 			_, _ = w.Write([]byte(node.Render()))

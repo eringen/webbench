@@ -328,7 +328,7 @@ func newScreenModePrefsApp() *wbui.App {
 			return wbui.Form("prefs-scr-form",
 				wbui.BevelBox("Screen & Window Chrome",
 					wbui.Checkbox("pscr-mem", "show_membar", "Show Live Memory Bar in Screen Title", true),
-					wbui.Checkbox("pscr-str", "show_stripes", "Show Intuition Titlebar Drag Stripes", true),
+					wbui.Checkbox("pscr-str", "show_stripes", "Show Classic 1.3 Titlebar Drag Stripes", false),
 					wbui.Field("Icon Spacing", wbui.Cycle("pscr-sp", "icon_spacing", []string{"Compact", "Normal", "Spacious"}, "Normal")),
 				),
 				prefsActionBar("prefs-scr-out", "prefs-scr-form", "/api/prefs/screenmode"),
@@ -354,8 +354,8 @@ func newIControlPrefsApp() *wbui.App {
 			bd := r.FormValue("backdrop") == "true"
 			sp := orDefault(spacingMap[r.FormValue("icon_spacing")], "normal")
 			var extra []string
-			if dots != showDots {
-				showDots = dots
+			if dots != showDots.Load() {
+				showDots.Store(dots)
 				extra = append(extra, refreshTrigger)
 			}
 			verb := "Applied"
@@ -379,7 +379,7 @@ func newIControlPrefsApp() *wbui.App {
 		Render: func(r *http.Request) wbui.Node {
 			return wbui.Form("prefs-ic-form",
 				wbui.BevelBox("Intuition Controls",
-					wbui.Checkbox("pic-dots", "show_dotfiles", "Show Hidden Dotfiles in Drawers", showDots),
+					wbui.Checkbox("pic-dots", "show_dotfiles", "Show Hidden Dotfiles in Drawers", showDots.Load()),
 					wbui.Checkbox("pic-bd", "backdrop", "Enable Workbench Backdrop Border", false),
 					wbui.Field("Icon Grid", wbui.Cycle("pic-sp", "icon_spacing", []string{"Compact", "Normal", "Spacious"}, "Normal")),
 				),

@@ -90,14 +90,14 @@ func defaultWBCodeSettings() wbCodeSettings {
 
 func ensureWBCodeStorage(root string) (wbCodePaths, error) {
 	p := projectWBCodePaths(root)
-	for _, d := range []string{p.ConfigDir, p.DataDir, p.CacheDir} {
-		if err := os.MkdirAll(d, 0755); err != nil {
+	for _, d := range []string{p.Root, p.ConfigDir, p.DataDir, p.CacheDir} {
+		if err := os.MkdirAll(d, 0700); err != nil {
 			return p, err
 		}
 	}
 	if !fileExists(p.SettingsFile) {
 		b, _ := json.MarshalIndent(defaultWBCodeSettings(), "", "  ")
-		_ = os.WriteFile(p.SettingsFile, append(b, '\n'), 0644)
+		_ = writeMetadataFile(p.SettingsFile, append(b, '\n'), 0600)
 	}
 	if !fileExists(p.StateFile) {
 		t := true
@@ -106,7 +106,7 @@ func ensureWBCodeStorage(root string) (wbCodePaths, error) {
 			ws = home
 		}
 		b, _ := json.MarshalIndent(wbCodeState{Workspace: ws, TermOpen: &t, SideTab: "explorer"}, "", "  ")
-		_ = os.WriteFile(p.StateFile, append(b, '\n'), 0644)
+		_ = writeMetadataFile(p.StateFile, append(b, '\n'), 0600)
 	}
 	return p, nil
 }
@@ -141,7 +141,7 @@ func saveWBCodeSettings(root string, cfg wbCodeSettings) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(p.SettingsFile, append(b, '\n'), 0644)
+	return writeMetadataFile(p.SettingsFile, append(b, '\n'), 0600)
 }
 
 func loadWBCodeState(root string) wbCodeState {
@@ -173,7 +173,7 @@ func saveWBCodeState(root string, st wbCodeState) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(p.StateFile, append(b, '\n'), 0644)
+	return writeMetadataFile(p.StateFile, append(b, '\n'), 0600)
 }
 
 func newWBCodeApp() *wbui.App {
@@ -346,7 +346,7 @@ func searchWBCodeWorkspace(workspace, query string, showHidden bool) ([]wbCodeSe
 		if err != nil || !info.Mode().IsRegular() || info.Size() > maxFileSize {
 			return nil
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegularFile(path, maxFileSize)
 		if err != nil || !utf8.Valid(data) {
 			return nil
 		}

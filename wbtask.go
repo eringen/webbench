@@ -637,6 +637,11 @@ func newWBTaskApp() *wbui.App {
 				return renderWBTaskBody(ctx, q, "", "")
 			},
 			"signal": func(w http.ResponseWriter, r *http.Request) wbui.Node {
+				sess := sessionFromRequest(r)
+				if sess == nil || sess.UID != strconv.Itoa(os.Geteuid()) {
+					w.WriteHeader(http.StatusForbidden)
+					return wbui.AlertBanner("Forbidden: owner session required")
+				}
 				ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 				defer cancel()
 				q := parseWBTaskQuery(r)

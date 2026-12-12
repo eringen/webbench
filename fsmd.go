@@ -239,7 +239,7 @@ func childrenForNode(tree *FSTree, n *FSNode) []*FSNode {
 	var out []*FSNode
 	for _, e := range entries {
 		name := e.Name()
-		if !showDots && strings.HasPrefix(name, ".") {
+		if !showDots.Load() && strings.HasPrefix(name, ".") {
 			continue
 		}
 		info, err := e.Info()

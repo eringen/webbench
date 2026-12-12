@@ -107,6 +107,22 @@ CI now runs race tests, vet, and a vulnerability scan before the existing build
 and release steps. Vulnerability results describe the database at scan time;
 rerun them before release.
 
+## Follow-up audit findings addressed (2026-12-12)
+
+A second audit against `ddae0ce` covered remaining app modules (`sshman`, `docker`,
+`wbtask`, `nixos`, `unpacker`, `chromium_provision`, `wbcode`, `wbopus`, `prefs`,
+`pkg/wbui`) and frontend scripts (`ui/wb-csrf.js`, `ui/wbcode.js`):
+
+| Area | Previous behavior | Protection now |
+| --- | --- | --- |
+| talkDOM expressions | `wbui.Confirm` only replaced `:` and `SetTrigger` did not sanitize `;`, `\|`, or control chars, allowing untrusted process/container/file names to inject talkDOM chains. | `wbui.SanitizeTriggerArg` strips `:`, `;`, `\|`, `\r`, `\n`; `wbui.Confirm` and `SetTrigger` sanitize inputs. |
+| SDK action bodies | `wbui.Registry.Mount` parsed POST forms without a body cap. | Enforce 4 MiB `http.MaxBytesReader` with HTTP 413 on overflow. |
+| Client CSRF & DOM | `ui/wb-csrf.js` used prefix `startsWith(origin)` and missed `//evil.com`; `ui/wbcode.js` `escHTML` did not escape `"` or `'` in tab close attributes. | Exact `new URL(..., window.location.href).origin === window.location.origin` check; quote-safe `escHTML`. |
+| SSH Manager | `appendAuthorizedKey` ignored trailing lines and `authorized_keys` options, followed symlinks, and omitted `-k`/`--` on `sudo`. | Reject multiline/option payloads and symlinks; canonicalize keys and write atomically (`0600`) under mutex; create keys with `O_EXCL`; pass `sudo -k -S -p "" --`. |
+| Unpacker & Chromium zip | `unpackArchive` used `os.Stat`+`os.Open`, had `uint64`→`int64` size overflow, and unbounded gzip decompression; `extractZipSafe` did not check symlink targets. | Use `openRegularFile`, check `uint64` before cast, bound gzip streams to 512 MiB, reject `.` entries; `extractZipSafe` blocks escaping symlinks and enforces a 2 GiB cap. |
+| Authorization & flags | `GET /api/docker?context=...` did not validate unknown contexts; `wbtask` `signal` and `/api/picker` lacked owner UID checks. | Validate Docker context on GET and POST; enforce owner UID session checks on `wbtask` signal and `/api/picker`. |
+| File safety & concurrency | `wbcode` stored drafts world-readable (`0644`); `nixos` allowed `;`/`\|` filenames; `wbopus` allowed rename overwrites and deleting home; `showDots` had an unsynchronized data race. | Private `0700`/`0600` atomic `wbcode` storage and `readRegularFile` search; strict Nix filenames + `writeRegularFile`; `Lstat` no-overwrite rename + home delete guard; `atomic.Bool` for `showDots`. |
+
 ## Limits of this review
 
 No live instance is deployed or reconfigured by these commits. Actual host OS

@@ -140,7 +140,7 @@ func newGadToolsGalleryApp() *wbui.App {
 								wbui.Field("Key Repeat", wbui.Slider("gt-speed", "repeat_speed", 1, 100, 65)),
 								wbui.Grid2(
 									wbui.BevelBox("Options (CHECKBOX_KIND)",
-										wbui.Checkbox("gt-chk-1", "show_dotfiles", "Show Hidden Dotfiles", showDots),
+										wbui.Checkbox("gt-chk-1", "show_dotfiles", "Show Hidden Dotfiles", showDots.Load()),
 										wbui.Checkbox("gt-chk-2", "auto_sync", "Auto-Watch Directories", true),
 									),
 									wbui.BevelBox("Boot Target (MX_KIND)",
@@ -195,8 +195,8 @@ func newGadToolsGalleryApp() *wbui.App {
 
 				// Live toggle showDots on backend if changed!
 				triggers := []string{"status text: GadTools preferences saved"}
-				if dots != showDots {
-					showDots = dots
+				if dots != showDots.Load() {
+					showDots.Store(dots)
 					triggers = append(triggers, refreshTrigger)
 				}
 				wbui.SetTrigger(w, triggers...)

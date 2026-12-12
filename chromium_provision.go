@@ -335,10 +335,23 @@ func extractZipSafe(zipPath, destDir string, progress func(done, total int)) err
 	if err != nil {
 		return err
 	}
+	if err := os.MkdirAll(absDest, 0o700); err != nil {
+		return err
+	}
+	realDest, err := filepath.EvalSymlinks(absDest)
+	if err != nil {
+		realDest = absDest
+	}
+	withinDest := func(p string) bool {
+		return p == realDest || strings.HasPrefix(p, realDest+string(os.PathSeparator))
+	}
+	const maxExtractBytes int64 = 2 << 30
+	var remaining int64 = maxExtractBytes
+
 	total := len(zr.File)
 	for i, zf := range zr.File {
-		target := filepath.Join(absDest, filepath.Clean(zf.Name))
-		if target != absDest && !strings.HasPrefix(target, absDest+string(os.PathSeparator)) {
+		target := filepath.Join(realDest, filepath.Clean(zf.Name))
+		if !withinDest(target) {
 			return fmt.Errorf("zip entry escapes destination: %s", zf.Name)
 		}
 		if zf.FileInfo().IsDir() {
@@ -347,8 +360,12 @@ func extractZipSafe(zipPath, destDir string, progress func(done, total int)) err
 			}
 			continue
 		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		parentDir := filepath.Dir(target)
+		if err := os.MkdirAll(parentDir, 0o755); err != nil {
 			return err
+		}
+		if realParent, err := filepath.EvalSymlinks(parentDir); err != nil || !withinDest(realParent) {
+			return fmt.Errorf("zip parent escapes destination: %s", zf.Name)
 		}
 		if zf.Mode()&os.ModeSymlink != 0 {
 			rc, err := zf.Open()
@@ -357,9 +374,22 @@ func extractZipSafe(zipPath, destDir string, progress func(done, total int)) err
 			}
 			linkBytes, _ := io.ReadAll(io.LimitReader(rc, 4096))
 			_ = rc.Close()
+			linkTarget := string(linkBytes)
+			if filepath.IsAbs(linkTarget) {
+				return fmt.Errorf("zip symlink target must be relative: %s", zf.Name)
+			}
+			resolved := filepath.Clean(filepath.Join(parentDir, linkTarget))
+			if !withinDest(resolved) {
+				return fmt.Errorf("zip symlink escapes destination: %s -> %s", zf.Name, linkTarget)
+			}
 			_ = os.Remove(target)
-			_ = os.Symlink(string(linkBytes), target)
+			if err := os.Symlink(linkTarget, target); err != nil {
+				return err
+			}
 			continue
+		}
+		if info, err := os.Lstat(target); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			_ = os.Remove(target)
 		}
 		rc, err := zf.Open()
 		if err != nil {
@@ -374,9 +404,14 @@ func extractZipSafe(zipPath, destDir string, progress func(done, total int)) err
 			_ = rc.Close()
 			return err
 		}
-		_, cerr := io.Copy(out, rc)
+		n, cerr := io.Copy(out, io.LimitReader(rc, remaining+1))
 		_ = out.Close()
 		_ = rc.Close()
+		remaining -= n
+		if remaining < 0 {
+			_ = os.Remove(target)
+			return errors.New("extracted archive exceeds size limit")
+		}
 		if cerr != nil {
 			return cerr
 		}
